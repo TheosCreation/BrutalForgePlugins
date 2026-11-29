@@ -6,7 +6,7 @@ $editorProject = Join-Path $workspace 'Plugins/Csg/BrutalForge.Csg.Editor/Brutal
 & dotnet build $editorProject -c $Configuration -p:SkipPluginRegistry=true --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'CSG plugin build failed.' }
 $binary = Join-Path $workspace ".build/bin/BrutalForge.Csg.Editor/$Configuration/net10.0"
-$registry = Join-Path $workspace 'Engine/PackageRegistry'
+$registry = Join-Path $workspace '.build/PackageRegistry'
 $stage = Join-Path $workspace '.build/CsgPackage'
 New-Item -ItemType Directory -Force $stage, $registry | Out-Null
 # libmanifoldc.so (Linux, from Plugins/tools/Build-LinuxNatives.ps1) has its own name, so both platforms' natives ship together.

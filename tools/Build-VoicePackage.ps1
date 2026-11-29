@@ -2,7 +2,7 @@
 param([string]$Configuration = 'Release', [switch]$InstallWalkingSim, [switch]$SkipDependencies)
 $ErrorActionPreference = 'Stop'
 $workspace = (Split-Path (Split-Path $PSScriptRoot))
-$catalogPath = Join-Path $workspace 'Engine/PackageRegistry/catalog.json'
+$catalogPath = Join-Path $workspace '.build/PackageRegistry/catalog.json'
 $originalCatalog = [IO.File]::ReadAllText($catalogPath)
 # Build all output providers as well as media transport. The nested voice build uses SkipDependencies.
 if (-not $SkipDependencies) {
@@ -17,9 +17,10 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 foreach ($name in @('BrutalForge.Voice.Opus.dll','Concentus.dll','NAudio.Core.dll','NAudio.WinMM.dll')) {
     Copy-Item -LiteralPath "$binary/$name" -Destination $stage
 }
-foreach ($name in @('plugin.json','README.md','NAudio.LICENSE.txt')) { Copy-Item -LiteralPath "$source/$name" -Destination $stage }
+# README.md sits in the plugin folder, one level above the project.
+foreach ($name in @('plugin.json','README.md','NAudio.LICENSE.txt')) { Copy-Item -LiteralPath $(if ($name -eq 'README.md') { Join-Path (Split-Path $source) $name } else { "$source/$name" }) -Destination $stage }
 Copy-Item -LiteralPath "$env:USERPROFILE/.nuget/packages/concentus/2.2.2/LICENSE" -Destination "$stage/Concentus.LICENSE.txt"
-$archive = Join-Path $workspace 'Engine/PackageRegistry/brutalforge.voice.opus-1.0.0.bfplugin'
+$archive = Join-Path $workspace '.build/PackageRegistry/brutalforge.voice.opus-1.0.0.bfplugin'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, "$archive.pending")
 Move-Item -LiteralPath "$archive.pending" -Destination $archive -Force
@@ -27,7 +28,7 @@ $manifest = Get-Content "$source/plugin.json" -Raw | ConvertFrom-Json
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 $manifest | Add-Member downloadUrl ([IO.Path]::GetFileName($archive))
 $manifest | Add-Member sha256 $hash
-$catalogPath = Join-Path $workspace 'Engine/PackageRegistry/catalog.json'
+$catalogPath = Join-Path $workspace '.build/PackageRegistry/catalog.json'
 $catalog = Get-Content $catalogPath -Raw | ConvertFrom-Json
 $catalog.plugins = @($catalog.plugins | Where-Object id -ne $manifest.id) + @($manifest)
 $catalogText = $originalCatalog
@@ -65,7 +66,7 @@ if ($InstallWalkingSim) {
         if ($null -eq $entry) { throw "Required plugin package '$id' is missing. Rebuild without -SkipDependencies." }
         $destination = Join-Path $packages "Installed/$id/$($entry.version)"
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
-        [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $workspace "Engine/PackageRegistry/$($entry.downloadUrl)"), $destination, $true)
+        [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $workspace ".build/PackageRegistry/$($entry.downloadUrl)"), $destination, $true)
         $pluginLock.plugins = @($pluginLock.plugins | Where-Object id -ne $id) + @(@{id=$id;version=$entry.version;sha256=$entry.sha256;enabled=$true})
     }
     [IO.File]::WriteAllText($lockPath, ($pluginLock | ConvertTo-Json -Depth 10) + [Environment]::NewLine)

@@ -16,9 +16,10 @@ Copy-Item -LiteralPath "$source/ThirdParty/Steamworks.NET/Steamworks.NET.dll" -D
 $linuxWrapper=Join-Path $stage 'runtimes/linux-x64'
 New-Item -ItemType Directory -Path $linuxWrapper -Force | Out-Null
 Copy-Item -LiteralPath "$source/ThirdParty/Steamworks.NET/linux-x64/Steamworks.NET.dll" -Destination $linuxWrapper
-foreach($name in @('plugin.json','README.md','NOTICE.txt')) { Copy-Item -LiteralPath "$source/$name" -Destination $stage }
+# README.md sits in the plugin folder, one level above the project.
+foreach($name in @('plugin.json','README.md','NOTICE.txt')) { Copy-Item -LiteralPath $(if ($name -eq 'README.md') { Join-Path (Split-Path $source) $name } else { "$source/$name" }) -Destination $stage }
 Copy-Item -LiteralPath "$source/ThirdParty/Steamworks.NET/LICENSE.txt" -Destination "$stage/Steamworks.NET.LICENSE.txt"
-$archive=Join-Path $workspace "Engine/PackageRegistry/brutalforge.steamworks-$($manifest.version).bfplugin"
+$archive=Join-Path $workspace ".build/PackageRegistry/brutalforge.steamworks-$($manifest.version).bfplugin"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,"$archive.pending")
 Move-Item -LiteralPath "$archive.pending" -Destination $archive -Force
@@ -27,7 +28,7 @@ try { $hash=[BitConverter]::ToString($workshopHasher.ComputeHash([IO.File]::Read
 finally { $workshopHasher.Dispose() }
 $manifest | Add-Member downloadUrl ([IO.Path]::GetFileName($archive))
 $manifest | Add-Member sha256 $hash
-$catalogPath=Join-Path $workspace 'Engine/PackageRegistry/catalog.json'
+$catalogPath=Join-Path $workspace '.build/PackageRegistry/catalog.json'
 $catalogText=[IO.File]::ReadAllText($catalogPath)
 $entryJson=$manifest | ConvertTo-Json -Depth 10
 $pattern='(?s)\{\s*"id"\s*:\s*"brutalforge\.steamworks"(?:[^{}]|\{[^{}]*\})*\}'

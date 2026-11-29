@@ -1,0 +1,47 @@
+# Builds every official plugin package and publishes them, with catalog.json, as a GitHub Release.
+# The engine's Package Manager reads .../releases/latest/download/catalog.json and downloads the
+# packages beside it, so the newest release is what editors see.
+# Run it from the Actions tab (Run workflow) or push a tag such as v2026.12.1.
+name: Release plugins
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      # Plugins build against the engine, so check it out with this repository in its Plugins folder.
+      - uses: actions/checkout@v4
+        with:
+          repository: TheosCreation/BrutalForge
+          path: engine
+      - uses: actions/checkout@v4
+        with:
+          path: engine/Plugins
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Plugins that need a local BRUTAL source checkout (Box3D, Steam Audio and Voice) are skipped
+      # with a warning here; publish those from a maintainer machine (see README, "Publishing").
+      - name: Build packages
+        shell: pwsh
+        working-directory: engine
+        run: ./Plugins/tools/Build-PluginPackages.ps1 -Configuration Release
+
+      - name: Publish release
+        shell: pwsh
+        working-directory: engine/.build/PackageRegistry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { 'v' + (Get-Date -Format 'yyyy.MM.dd-HHmm') }
+          $files = @('catalog.json') + (Get-ChildItem -Filter *.bfplugin | ForEach-Object Name)
+          gh release create $tag @files --repo '${{ github.repository }}' --title "Plugins $tag" --notes "Plugin packages and catalog.json for the BrutalForge Package Manager." --latest

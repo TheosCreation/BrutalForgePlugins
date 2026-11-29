@@ -8,8 +8,8 @@ if($LASTEXITCODE -ne 0) { throw 'Lobby relay plugin build failed.' }
 $binary=Join-Path $workspace ".build/bin/BrutalForge.Networking.Relay/$Configuration/net10.0"
 $stage=Join-Path $workspace ('.build/relay-package-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item -LiteralPath "$binary/BrutalForge.Networking.Relay.dll","$source/plugin.json","$source/README.md" -Destination $stage
-$archive=Join-Path $workspace 'Engine/PackageRegistry/brutalforge.networking.relay-1.0.0.bfplugin'
+Copy-Item -LiteralPath "$binary/BrutalForge.Networking.Relay.dll","$source/plugin.json","$(Split-Path $source)/README.md" -Destination $stage
+$archive=Join-Path $workspace '.build/PackageRegistry/brutalforge.networking.relay-1.0.0.bfplugin'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,"$archive.pending")
 Move-Item -LiteralPath "$archive.pending" -Destination $archive -Force
@@ -17,7 +17,7 @@ $manifest=Get-Content "$source/plugin.json" -Raw | ConvertFrom-Json
 $hash=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 $manifest | Add-Member downloadUrl ([IO.Path]::GetFileName($archive))
 $manifest | Add-Member sha256 $hash
-$catalogPath=Join-Path $workspace 'Engine/PackageRegistry/catalog.json'
+$catalogPath=Join-Path $workspace '.build/PackageRegistry/catalog.json'
 $catalogText=[IO.File]::ReadAllText($catalogPath)
 $entryJson=$manifest | ConvertTo-Json -Depth 10
 $pattern='(?s)\{\s*"id"\s*:\s*"brutalforge\.networking\.relay"[^{}]*\}'

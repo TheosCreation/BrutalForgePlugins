@@ -6,7 +6,7 @@ $source = Join-Path $workspace 'Plugins/Physics.Box3D/BrutalForge.Physics.Box3D'
 & dotnet build (Join-Path $source 'BrutalForge.Physics.Box3D.csproj') -c $Configuration --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Box3D plugin build failed.' }
 $binary = Join-Path $workspace ".build/bin/BrutalForge.Physics.Box3D/$Configuration/net10.0"
-$registry = Join-Path $workspace 'Engine/PackageRegistry'
+$registry = Join-Path $workspace '.build/PackageRegistry'
 $manifest = Get-Content -LiteralPath (Join-Path $source 'plugin.json') -Raw | ConvertFrom-Json
 $files = [ordered]@{
     'BRUTAL-BOX3D-THIRD-PARTY-NOTICES.txt' = (Join-Path $binary 'LICENSES/BRUTAL-BOX3D-THIRD-PARTY-NOTICES.txt')

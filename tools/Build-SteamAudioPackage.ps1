@@ -11,7 +11,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Steam Audio plugin build failed.' }
 & $audioDotnet pack "$binding/Brutal.SteamAudio.csproj" -c $Configuration -o "$workspace/.build/packages" -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Steam Audio binding pack failed.' }
 $binary = Join-Path $workspace ".build/bin/BrutalForge.Audio.SteamAudio/$Configuration/net10.0"
-$archivePath = Join-Path $workspace 'Engine/PackageRegistry/brutalforge.audio.steamaudio-1.1.0.bfplugin'
+$archivePath = Join-Path $workspace '.build/PackageRegistry/brutalforge.audio.steamaudio-1.1.0.bfplugin'
 Add-Type -AssemblyName System.IO.Compression
 $stream = [IO.File]::Create($archivePath + '.pending')
 try {
@@ -24,6 +24,7 @@ try {
             }
         }
         foreach ($name in @('plugin.json', 'README.md', 'NOTICE.txt')) { $files[$name] = Join-Path $source $name }
+        $files['README.md'] = Join-Path (Split-Path $source) 'README.md'  # README sits in the plugin folder
         $files['SteamAudio.LICENSE.md'] = Join-Path $binding 'LICENSE.md'
         $files['SteamAudio.THIRDPARTY.md'] = Join-Path $binding 'THIRDPARTY.md'
         foreach ($name in ($files.Keys | Sort-Object)) {
@@ -35,7 +36,7 @@ try {
     } finally { $archive.Dispose() }
 } finally { $stream.Dispose() }
 Move-Item -LiteralPath ($archivePath + '.pending') -Destination $archivePath -Force
-$catalogPath = Join-Path $workspace 'Engine/PackageRegistry/catalog.json'
+$catalogPath = Join-Path $workspace '.build/PackageRegistry/catalog.json'
 $catalog = Get-Content $catalogPath -Raw | ConvertFrom-Json
 $manifest = Get-Content "$source/plugin.json" -Raw | ConvertFrom-Json
 $manifest | Add-Member downloadUrl ([IO.Path]::GetFileName($archivePath))

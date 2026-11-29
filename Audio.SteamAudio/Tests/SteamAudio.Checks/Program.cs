@@ -293,7 +293,7 @@ Console.WriteLine("PASS: create/edit/save/reload acoustic components, probe expo
 var packageRoot=Path.GetFullPath(".build/steamaudio/package-check-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(packageRoot);
 var manager=new BrutalForge.Runtime.Plugins.PluginManager(packageRoot);
-var entries=manager.ReadCatalogAsync(Path.GetFullPath("Engine/PackageRegistry/catalog.json")).GetAwaiter().GetResult();
+var entries=manager.ReadCatalogAsync(Path.GetFullPath(".build/PackageRegistry/catalog.json")).GetAwaiter().GetResult();
 var entry=entries.Single(e=>e.Id=="brutalforge.audio.steamaudio");
 using(var archive=System.IO.Compression.ZipFile.OpenRead(new Uri(entry.DownloadUrl).LocalPath))
 {

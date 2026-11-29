@@ -6,8 +6,10 @@ Clone this repository into the engine checkout's `Plugins` folder, which the eng
 ```powershell
 git clone https://github.com/TheosCreation/BrutalForge
 cd BrutalForge
+.\Setup.bat   # clones this repository into Plugins/, installs the Rider plugin, writes BrutalForge.slnx
+# or by hand:
 git clone https://github.com/TheosCreation/BrutalForgePlugins Plugins
-./tools/Update-Workspace.ps1   # writes BrutalForge.Workspace.slnx with the engine and every plugin
+./tools/Update-Workspace.ps1
 ```
 
 Projects reference the engine through relative paths (`../../../Engine/...`), so the folder
@@ -38,7 +40,7 @@ Each plugin folder holds everything for that plugin:
 
 `tools/` holds the packaging scripts. `tools/Build-PluginPackages.ps1` (run automatically by
 engine editor builds when this repository is present) writes every plugin's `.bfplugin`
-archive and catalog entry into the engine's `Engine/PackageRegistry`. Plugins with native
+archive and catalog entry into the engine checkout's `.build/PackageRegistry` (the editor's "Local build" registry). Plugins with native
 runtimes have a dedicated `tools/Build-<Plugin>Package.ps1`; the rest use the engine's generic
 `tools/Build-PluginPackage.ps1`.
 
@@ -48,3 +50,67 @@ Use **New BrutalForge Plugin…** in Rider (from the engine's `tools/BrutalForge
 `dotnet run --project Engine/BrutalForge.Cli -- new-plugin BrutalForge.<Area> Plugins`
 from the engine folder. Either creates `<Area>/BrutalForge.<Area>` and
 `<Area>/BrutalForge.<Area>.Editor` here from the engine's plugin template.
+
+Plugins can be pure C#, wrap NuGet packages or wrap C/C++ libraries; see
+[Create a plugin](https://github.com/TheosCreation/BrutalForge#create-a-plugin) in the engine README.
+
+## Installing plugins in the editor
+
+Every BrutalForge editor lists the plugins from this repository and from the community list in
+**Project > Package Manager**, with no setup: the engine's `Engine/PackageRegistry/registries.json`
+points at the latest release here and at `community.json`.
+
+## Publishing (maintainers)
+
+Official packages are published as a GitHub Release whose assets are every `.bfplugin` plus
+`catalog.json`. Editors read `https://github.com/TheosCreation/BrutalForgePlugins/releases/latest/download/catalog.json`
+and download packages beside it, so the newest release is what everyone sees.
+
+- **Automatically:** run the **Release plugins** workflow from the Actions tab, or push a tag such as
+  `v2026.12.1`. It checks out the engine, builds every package and creates the release. Plugins that
+  need a local BRUTAL source checkout (Box3D, Steam Audio, Voice) are skipped there.
+- **From a maintainer machine** (all plugins): run `Plugins/tools/Build-PluginPackages.ps1 -Configuration Release`
+  from the engine folder, then create a release and attach every file in the engine's
+  `.build/PackageRegistry` folder (`catalog.json` and the `.bfplugin` files).
+
+Bump a plugin's `version` in its `plugin.json` whenever its package changes.
+
+## Community plugins
+
+`community.json` lists plugins made by anyone, and everyone's Package Manager shows them, marked as
+community plugins. To add yours:
+
+1. Build the package: `./tools/Build-PluginPackage.ps1 -Plugin Plugins/<Area>/<Name>` from the engine
+   folder writes `.build/PackageRegistry/<id>-<version>.bfplugin`.
+2. Publish it as an asset of a GitHub release in your own repository.
+3. Get its checksum: `(Get-FileHash <file>.bfplugin -Algorithm SHA256).Hash.ToLower()`.
+4. Open a pull request that adds an entry to `community.json` (copy the fields from your `plugin.json`):
+
+```json
+{
+  "id": "yourname.water",
+  "version": "1.0.0",
+  "name": "Water",
+  "description": "Animated water surfaces with buoyancy.",
+  "author": "Your Name",
+  "license": "MIT",
+  "category": "Rendering",
+  "apiVersion": 1,
+  "entryAssembly": "YourName.Water.dll",
+  "entryType": "YourName.Water.WaterRuntimePlugin",
+  "editorAssembly": "YourName.Water.Editor.dll",
+  "platforms": ["win-x64", "linux-x64"],
+  "repository": "https://github.com/yourname/brutalforge-water",
+  "downloadUrl": "https://github.com/yourname/brutalforge-water/releases/download/v1.0.0/yourname.water-1.0.0.bfplugin",
+  "sha256": "<64 hex characters>"
+}
+```
+
+The **Validate community plugins** check downloads the package and confirms the checksum, that its
+`plugin.json` matches the entry, and that the id is unique and does not use the reserved
+`brutalforge.` prefix. To release a new version, update your entry's `version`, `downloadUrl` and
+`sha256` in another pull request. Run the same check locally with
+`pwsh tools/Test-CommunityRegistry.ps1`.
+
+Users can also add your repository directly as a registry (Package Manager > Registries, `owner/repo`)
+if its latest release has a `catalog.json` beside the package.

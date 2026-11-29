@@ -1,0 +1,23 @@
+# Checks community.json on every pull request: format, reserved and duplicate ids, and that each
+# listed package downloads, matches its sha256 and contains a matching plugin.json.
+name: Validate community plugins
+
+on:
+  pull_request:
+    paths: [community.json, tools/Test-CommunityRegistry.ps1]
+  push:
+    branches: [master]
+    paths: [community.json, tools/Test-CommunityRegistry.ps1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate community.json
+        shell: pwsh
+        run: ./tools/Test-CommunityRegistry.ps1

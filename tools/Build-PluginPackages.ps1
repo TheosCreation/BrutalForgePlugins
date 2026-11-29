@@ -9,11 +9,14 @@ if(-not (Test-Path -LiteralPath $pluginDotnet)) {$pluginDotnet=(Get-Command dotn
 $pluginSource=Join-Path $pluginWorkspace 'Plugins/Audio.Fmod/BrutalForge.Audio.Fmod'
 $box3dSource=Join-Path $pluginWorkspace 'Plugins/Physics.Box3D/BrutalForge.Physics.Box3D'
 $steamSource=Join-Path $pluginWorkspace 'Plugins/Steamworks/BrutalForge.Steamworks'
-$pluginRegistry=Join-Path $pluginWorkspace 'Engine/PackageRegistry'
+$pluginRegistry=Join-Path $pluginWorkspace '.build/PackageRegistry'
 & $pluginDotnet build (Join-Path $pluginSource 'BrutalForge.Audio.Fmod.csproj') -c $Configuration --nologo -v quiet
 if($LASTEXITCODE -ne 0) {throw 'Optional FMOD adapter build failed.'}
 $pluginBinary=Join-Path $pluginWorkspace ".build/bin/BrutalForge.Audio.Fmod/$Configuration/net10.0"
 New-Item -ItemType Directory -Path $pluginRegistry -Force | Out-Null
+# Per-plugin scripts update catalog.json in place; start from an empty one on a fresh checkout.
+$pluginCatalogPath=Join-Path $pluginRegistry 'catalog.json'
+if(-not (Test-Path -LiteralPath $pluginCatalogPath)) {[IO.File]::WriteAllText($pluginCatalogPath,'{"version": 1, "plugins": []}'+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))}
 Add-Type -AssemblyName System.IO.Compression
 $pluginArchivePath=Join-Path $pluginRegistry 'brutalforge.audio.fmod-1.1.0.bfplugin'
 $pluginStream=[IO.File]::Create($pluginArchivePath+'.pending')
@@ -36,8 +39,10 @@ try {
 } finally {$pluginStream.Dispose()}
 Move-Item -LiteralPath ($pluginArchivePath+'.pending') -Destination $pluginArchivePath -Force
 $box3dProject=Join-Path $box3dSource 'BrutalForge.Physics.Box3D.csproj'
+# Box3D builds from a local Brutal.Box3D checkout (see its README); without one it is left out of the registry.
+$box3dArchivePath=$null
 & $pluginDotnet build $box3dProject -c $Configuration --nologo -v quiet
-if($LASTEXITCODE -ne 0) {throw 'Optional Box3D adapter build failed.'}
+if($LASTEXITCODE -ne 0) {Write-Warning 'Box3D plugin skipped: its build failed (it needs a local Brutal.Box3D checkout).'} else {
 $box3dBinary=Join-Path $pluginWorkspace ".build/bin/BrutalForge.Physics.Box3D/$Configuration/net10.0"
 $box3dArchivePath=Join-Path $pluginRegistry 'brutalforge.physics.box3d-1.0.0.bfplugin'
 $box3dStream=[IO.File]::Create($box3dArchivePath+'.pending')
@@ -60,6 +65,7 @@ try {
     } finally {$box3dArchive.Dispose()}
 } finally {$box3dStream.Dispose()}
 Move-Item -LiteralPath ($box3dArchivePath+'.pending') -Destination $box3dArchivePath -Force
+}
 function New-CatalogEntry($source,$archivePath) {
     $entry=Get-Content -LiteralPath (Join-Path $source 'plugin.json') -Raw | ConvertFrom-Json
     $entry | Add-Member downloadUrl ([IO.Path]::GetFileName($archivePath))
@@ -72,21 +78,28 @@ function New-CatalogEntry($source,$archivePath) {
 $steamVersion=(Get-Content (Join-Path $steamSource 'plugin.json') -Raw | ConvertFrom-Json).version
 $steamArchivePath=Join-Path $pluginRegistry ("brutalforge.steamworks-"+$steamVersion+".bfplugin")
 $pluginManifest=New-CatalogEntry $pluginSource $pluginArchivePath
-$box3dManifest=New-CatalogEntry $box3dSource $box3dArchivePath
+$box3dManifest=if($box3dArchivePath) {New-CatalogEntry $box3dSource $box3dArchivePath} else {$null}
 $steamManifest=New-CatalogEntry $steamSource $steamArchivePath
-$pluginBuiltIn=[ordered]@{id='brutalforge.audio.openal';version='1.25.2';name='OpenAL Soft';description='Default audio backend, included with the engine. WAV, Ogg and MP3 playback, positional effects, loops and music.';author='OpenAL Soft contributors / BrutalForge';license='LGPL-2.0-or-later (OpenAL Soft); MIT decoders';website='https://openal-soft.org/';category='Audio';apiVersion=1;builtin=$true}
-$pluginCatalogJson=[ordered]@{version=1;plugins=@($pluginBuiltIn,$pluginManifest,$box3dManifest,$steamManifest)} | ConvertTo-Json -Depth 8
+$pluginCatalogJson=[ordered]@{version=1;plugins=@(@($pluginManifest,$box3dManifest,$steamManifest) | Where-Object {$_})} | ConvertTo-Json -Depth 8
 [IO.File]::WriteAllText((Join-Path $pluginRegistry 'catalog.json'),$pluginCatalogJson+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
 Write-Host "Plugin registry: $pluginRegistry (FMOD and Steamworks runtimes are not included; Box3D includes its Windows x64 runtime)."
-& (Join-Path $PSScriptRoot 'Build-SteamAudioPackage.ps1') -Configuration $Configuration
-& (Join-Path $PSScriptRoot 'Build-RakNetPackage.ps1') -Configuration $Configuration
-& (Join-Path $PSScriptRoot 'Build-RelayPackage.ps1') -Configuration $Configuration
-& (Join-Path $PSScriptRoot 'Build-VoicePackage.ps1') -Configuration $Configuration -SkipDependencies
-
-& (Join-Path $PSScriptRoot 'Build-CsgPackage.ps1') -Configuration $Configuration
+# One plugin that cannot build here (for example Steam Audio without its local BRUTAL checkout)
+# must not stop the others or fail the editor build: warn and continue.
+function Invoke-PluginPackage([string]$script,[hashtable]$arguments) {
+    try {& (Join-Path $PSScriptRoot $script) @arguments}
+    catch {Write-Warning "$script skipped: $($_.Exception.Message)"}
+}
+Invoke-PluginPackage 'Build-SteamAudioPackage.ps1' @{Configuration=$Configuration}
+Invoke-PluginPackage 'Build-RakNetPackage.ps1' @{Configuration=$Configuration}
+Invoke-PluginPackage 'Build-RelayPackage.ps1' @{Configuration=$Configuration}
+Invoke-PluginPackage 'Build-VoicePackage.ps1' @{Configuration=$Configuration;SkipDependencies=$true}
+Invoke-PluginPackage 'Build-CsgPackage.ps1' @{Configuration=$Configuration}
 # Every other plugin (Plugins/<Area>/<Project>/plugin.json) uses the generic packager (Templates/Plugin layout, no native runtimes).
 $dedicatedPackages=@('brutalforge.audio.fmod','brutalforge.physics.box3d','brutalforge.steamworks','brutalforge.audio.steamaudio','brutalforge.networking.raknet','brutalforge.networking.relay','brutalforge.voice.opus','brutalforge.csg')
 foreach($pluginJson in Get-ChildItem -Path (Join-Path $pluginWorkspace 'Plugins/*/*/plugin.json')) {
     $pluginId=(Get-Content -LiteralPath $pluginJson.FullName -Raw | ConvertFrom-Json).id
-    if($dedicatedPackages -notcontains $pluginId) {& (Join-Path $pluginWorkspace 'tools/Build-PluginPackage.ps1') -Plugin $pluginJson.DirectoryName -Configuration $Configuration}
+    if($dedicatedPackages -notcontains $pluginId) {
+        try {& (Join-Path $pluginWorkspace 'tools/Build-PluginPackage.ps1') -Plugin $pluginJson.DirectoryName -Configuration $Configuration}
+        catch {Write-Warning "$pluginId skipped: $($_.Exception.Message)"}
+    }
 }
