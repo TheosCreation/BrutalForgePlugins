@@ -17,15 +17,15 @@ jobs:
     runs-on: windows-latest
     steps:
       # Plugins build against the engine, so check it out with this repository in its Plugins folder.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: TheosCreation/BrutalForge
           path: engine
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: engine/Plugins
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
