@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <PackageReference Include="Ahwoo.BRUTAL.Fmod" Version="2026.10.3" />
+  </ItemGroup>
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+</Project>

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../../../Engine/BrutalForge.Editor/BrutalForge.Editor.csproj" /></ItemGroup>
+</Project>

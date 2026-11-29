@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+  <ItemGroup>
+    <!-- Both wrappers share a file name. As project items they are reference candidates searched before the HintPath,
+         so the Linux build (Pack = 4) was picked on Windows and misread every Steam callback (Workshop item IDs). -->
+    <None Remove="ThirdParty/**/*.dll" />
+    <InternalsVisibleTo Include="SteamMultiplayer.Checks" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <Reference Include="Steamworks.NET">
+      <HintPath Condition="'$(RuntimeIdentifier)' != 'linux-x64'">ThirdParty/Steamworks.NET/Steamworks.NET.dll</HintPath>
+      <HintPath Condition="'$(RuntimeIdentifier)' == 'linux-x64'">ThirdParty/Steamworks.NET/linux-x64/Steamworks.NET.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

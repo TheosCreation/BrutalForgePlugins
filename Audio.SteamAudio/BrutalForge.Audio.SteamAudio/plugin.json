@@ -1,0 +1,17 @@
+{
+  "id": "brutalforge.audio.steamaudio",
+  "version": "1.1.0",
+  "name": "Steam Audio",
+  "description": "Steam Audio acoustics extension for FMOD/OpenAL: HRTF, acoustic geometry, probe baking, occlusion, transmission and baked parametric reverb.",
+  "author": "BrutalForge",
+  "license": "Apache-2.0; bundled dependencies retain their licenses",
+  "website": "https://github.com/ValveSoftware/steam-audio",
+  "apiVersion": 1,
+  "category": "Audio",
+  "entryAssembly": "BrutalForge.Audio.SteamAudio.dll",
+  "entryType": "BrutalForge.Audio.SteamAudio.SteamAudioPlugin",
+  "runtimeFile": "phonon.dll",
+  "platforms": [
+    "win-x64"
+  ]
+}

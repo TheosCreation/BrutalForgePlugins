@@ -1,0 +1,14 @@
+{
+  "id": "brutalforge.csg",
+  "version": "1.0.0",
+  "name": "CSG Modeling",
+  "description": "ProBuilder-style CSG brushes with boolean operations and editor-time baking.",
+  "author": "BrutalForge",
+  "license": "MIT",
+  "apiVersion": 1,
+  "category": "Modeling",
+  "entryAssembly": "BrutalForge.Csg.dll",
+  "entryType": "BrutalForge.Csg.CsgRuntimePlugin",
+  "editorAssembly": "BrutalForge.Csg.Editor.dll",
+  "platforms": ["win-x64", "linux-x64"]
+}

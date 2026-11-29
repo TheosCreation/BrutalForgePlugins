@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <PackageReference Include="Ahwoo.Brutal.RakNet" Version="2026.10.2" GeneratePathProperty="true" />
+    <None Include="$(PkgAhwoo_Brutal_RakNet)/runtimes/win-x64/native/RakNetDLL.dll" Link="RakNetDLL.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

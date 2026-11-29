@@ -1,0 +1,240 @@
+using Brutal.Numerics;
+using BrutalForge.Runtime.Assets;
+using BrutalForge.Runtime.Geometry;
+using BrutalForge.Runtime.Physics;
+
+namespace BrutalForge.Runtime.Scenes;
+
+/// <summary>How a CSG brush combines with the brushes declared before it.</summary>
+public enum CsgOperation
+{
+    Add, Subtract, Intersect
+}
+
+/// <summary>
+/// Where a CSG brush's tri-planar texture is anchored: <see cref="World"/> lines textures up across neighbouring brushes;
+/// <see cref="Object"/> moves, turns and scales the texture with the brush, so a texture laid out for the brush (such as a
+/// facade of window bays) stays put wherever it is placed.
+/// </summary>
+public enum CsgTextureSpace
+{
+    World, Object
+}
+
+/// <summary>The solid shape a CSG brush produces.</summary>
+public enum CsgBrushShape
+{
+    Box, Sphere, Cylinder, Stairs,
+    /// <summary>Editable polygon mesh stored in <see cref="CsgBrush.Mesh"/>; vertices, edges and faces are edited in the scene view.</summary>
+    Mesh
+}
+
+/// <summary>
+/// An editable CSG brush. Several brushes on one entity combine in declaration order:
+/// the first seeds the solid, then each following brush applies its operation.
+/// The boolean runs at bake time in the editor and at load time in the player.
+/// </summary>
+public sealed class CsgBrush : ComponentDocument
+{
+    [JsonSerialization(Name = "shape")]
+    public CsgBrushShape Shape = CsgBrushShape.Box;
+    [JsonSerialization(Name = "operation")]
+    public CsgOperation Operation = CsgOperation.Add;
+    /// <summary>Brush center in entity-local coordinates, independent of the entity transform.</summary>
+    [JsonSerialization(Name = "center")]
+    public float3 Center = float3.Zero;
+    /// <summary>Box: half extents (x, y, z). Sphere: x is the radius. Cylinder: x is the radius, y is the half height.</summary>
+    [JsonSerialization(Name = "size")]
+    public float3 Size = new(1);
+    /// <summary>Number of treads for a stair brush. Stairs rise along local +Z.</summary>
+    [JsonSerialization(Name = "stepCount")]
+    public int StepCount = 8;
+    /// <summary>Editable mesh data for <see cref="CsgBrushShape.Mesh"/>, relative to <see cref="Center"/>. See <see cref="CsgEditableMesh.Encode"/>.</summary>
+    [JsonSerialization(Name = "mesh")]
+    public string Mesh = "";
+    [JsonSerialization(Name = "material")]
+    public Material? Material = null;
+    /// <summary>Extra materials for individual faces of a <see cref="CsgBrushShape.Mesh"/> brush. A face with slot n
+    /// (see <see cref="CsgEditableMesh.FaceMaterials"/>) uses entry n - 1; slot 0 and missing entries use <see cref="Material"/>.</summary>
+    [JsonSerialization(Name = "faceMaterials")]
+    public Material?[] FaceMaterials = [];
+
+    /// <summary>Material ID of faces in <see cref="CsgEditableMesh.HiddenSlot"/>: solid, collides, never drawn.</summary>
+    public const string HiddenMaterial = "csg:hidden";
+
+    /// <summary>Material ID for a face material slot.</summary>
+    public string MaterialId(int slot) => slot < 0 ? HiddenMaterial : slot > 0 && slot <= FaceMaterials.Length && FaceMaterials[slot - 1] is { } material
+        ? material.Id : Material?.Id ?? "";
+    /// <summary>World units covered by one texture repeat on this brush's faces (tri-planar mapping).</summary>
+    [JsonSerialization(Name = "textureScale")]
+    public float TextureScale = 1;
+    /// <summary>World: the texture is fixed in the world. Object: it follows the brush (its centre is a texture corner).</summary>
+    [JsonSerialization(Name = "textureSpace")]
+    public CsgTextureSpace TextureSpace = CsgTextureSpace.World;
+    [JsonSerialization(Name = "collider")]
+    public bool Collider = true;
+    /// <summary>Physics layer of this brush's real geometry. With <see cref="SlopeCollider"/> on, Default means StairSteps.</summary>
+    [JsonSerialization(Name = "layer")]
+    public int Layer = PhysicsLayerSettings.Default;
+    /// <summary>Adds a second, invisible collider: a smooth slope over the brush that characters walk instead of the steps.</summary>
+    [JsonSerialization(Name = "slopeCollider")]
+    public bool SlopeCollider = false;
+    /// <summary>Physics layer of the smooth slope collider.</summary>
+    [JsonSerialization(Name = "slopeLayer")]
+    public int SlopeLayer = PhysicsLayerSettings.StairSlope;
+    /// <summary>
+    /// How far the smooth slope reaches past the stairs at both ends: a flat landing at the top height and the slope
+    /// continued down under the ground at the bottom. Stairs then meet a floor that is a little short of them or a little
+    /// lower without a gap or a lip.
+    /// </summary>
+    [JsonSerialization(Name = "slopeExtension")]
+    public float SlopeExtension = .3f;
+    /// <summary>Layer the real geometry collides on. A slope brush left on Default moves its steps to StairSteps.</summary>
+    public int GeometryLayer => SlopeCollider && Layer == PhysicsLayerSettings.Default ? PhysicsLayerSettings.StairSteps : PhysicsLayerSettings.Clamp(Layer);
+
+    /// <summary>
+    /// The smooth slope in world space, or none when <see cref="SlopeCollider"/> is off or the brush does not rise.
+    /// A wedge from the bottom front edge of the first step up to the top back edge of the last step, across the full width,
+    /// reaching <see cref="SlopeExtension"/> further at both ends (a flat landing at the top, the slope continued under
+    /// the ground at the bottom). The rise direction comes from a plane fitted to the treads, so any brush orientation and
+    /// mesh stairs work.
+    /// </summary>
+    public CollisionHull[] SlopeHulls(float4x4 world)
+    {
+        if (!SlopeCollider)
+            return [];
+        var solid = Solid(world);
+        var points = solid.Polygons.SelectMany(polygon => polygon.Vertices).ToArray();
+        if (points.Length < 4)
+            return [];
+        // Least-squares plane y = a*x + b*z + c through the upward-facing tread vertices; (a, b) points uphill.
+        var treads = solid.Polygons.Where(polygon => polygon.Vertices.Length >= 3
+            && float3.Normalize(float3.Cross(polygon.Vertices[1] - polygon.Vertices[0], polygon.Vertices[2] - polygon.Vertices[0])).Y > .5f)
+            .SelectMany(polygon => polygon.Vertices).ToArray();
+        if (treads.Length < 3)
+            return [];
+        var mean = treads.Aggregate(float3.Zero, (sum, point) => sum + point) / treads.Length;
+        double xx = 0, xz = 0, zz = 0, xy = 0, zy = 0;
+        foreach (var point in treads)
+        {
+            double dx = point.X - mean.X, dy = point.Y - mean.Y, dz = point.Z - mean.Z;
+            xx += dx * dx; xz += dx * dz; zz += dz * dz; xy += dx * dy; zy += dz * dy;
+        }
+        var determinant = xx * zz - xz * xz;
+        if (Math.Abs(determinant) < 1e-9)
+            return [];
+        var uphill = new float2((float)((xy * zz - zy * xz) / determinant), (float)((zy * xx - xy * xz) / determinant));
+        if (uphill.LengthSquared() < 1e-6f)
+            return [];
+        uphill = float2.Normalize(uphill);
+        var across = new float2(-uphill.Y, uphill.X);
+        float runMin = float.MaxValue, runMax = float.MinValue, sideMin = float.MaxValue, sideMax = float.MinValue, low = float.MaxValue, high = float.MinValue;
+        foreach (var point in points)
+        {
+            var flat = new float2(point.X, point.Z);
+            var run = float2.Dot(flat, uphill);
+            var side = float2.Dot(flat, across);
+            runMin = Math.Min(runMin, run); runMax = Math.Max(runMax, run);
+            sideMin = Math.Min(sideMin, side); sideMax = Math.Max(sideMax, side);
+            low = Math.Min(low, point.Y); high = Math.Max(high, point.Y);
+        }
+        float3 At(float run, float side, float y)
+        {
+            var flat = uphill * run + across * side;
+            return new(flat.X, y, flat.Y);
+        }
+        // Bottom front edge (the slope continued down under the ground), top back edge, the landing's far edge, and the
+        // bottom under it, each across the full width. A convex profile: one hull.
+        var extension = float.IsFinite(SlopeExtension) ? Math.Max(0, SlopeExtension) : 0;
+        var below = runMax - runMin > 1e-4f ? extension * (high - low) / (runMax - runMin) : 0;
+        var foot = low - below;
+        float3[] wedge =
+        [
+            At(runMin - extension, sideMin, foot), At(runMin - extension, sideMax, foot),
+            At(runMax, sideMin, high), At(runMax, sideMax, high),
+            At(runMax + extension, sideMin, high), At(runMax + extension, sideMax, high),
+            At(runMax + extension, sideMin, foot), At(runMax + extension, sideMax, foot)
+        ];
+        return CollisionHulls.Convex(wedge) is { } hull ? [hull] : [];
+    }
+
+    /// <summary>Builds this brush's solid in world space.</summary>
+    /// <param name="surfaceOwner">When positive, faces carry <see cref="CsgPolygon.SurfaceTag"/> of this owner and their material slot.</param>
+    public CsgSolid Solid(float4x4 world, int surfaceOwner = 0)
+    {
+        var local = Shape switch
+        {
+            CsgBrushShape.Sphere => CsgBrushes.Sphere(new float3(0), Size.X),
+            CsgBrushShape.Cylinder => CsgBrushes.Cylinder(new float3(0, -Size.Y, 0), new float3(0, Size.Y, 0), Size.X),
+            CsgBrushShape.Stairs => StairSolid(Size, StepCount),
+            CsgBrushShape.Mesh => null,
+            _ => CsgBrushes.Box(new float3(0), Size)
+        };
+        var matrix = float4x4.CreateTranslation(Center) * world;
+        if (local == null)
+            return EditableMesh().ToSolid(matrix, surfaceOwner);
+        var solid = local.Transform(matrix);
+        foreach (var polygon in solid.Polygons)
+            polygon.Surface = CsgPolygon.SurfaceTag(surfaceOwner, 0);
+        return solid;
+    }
+
+    /// <summary>
+    /// The brush as an editable mesh relative to <see cref="Center"/>. Mesh brushes parse their stored data;
+    /// primitives (and mesh brushes with missing data) generate clean topology from their size.
+    /// </summary>
+    public CsgEditableMesh EditableMesh()
+        => (Shape == CsgBrushShape.Mesh ? CsgEditableMesh.Parse(Mesh) : null)
+           ?? CsgEditableMesh.FromShape(Shape == CsgBrushShape.Mesh ? CsgBrushShape.Box : Shape, Size, StepCount);
+
+    private static CsgSolid StairSolid(float3 size, int requestedSteps)
+    {
+        var steps = Math.Clamp(requestedSteps, 1, 128);
+        var depth = size.Z * 2 / steps;
+        CsgSolid? result = null;
+        for (var step = 0; step < steps; step++)
+        {
+            var height = size.Y * 2 * (step + 1) / steps;
+            var center = new float3(0, -size.Y + height * .5f, -size.Z + depth * (step + .5f));
+            var box = CsgBrushes.Box(center, new float3(size.X, height * .5f, depth * .5f));
+            result = result == null ? box : result.Union(box);
+        }
+        return result!;
+    }
+
+    /// <summary>Combines brushes in declaration order into one solid, or null when there are none.</summary>
+    /// <param name="surfaceOwners">Optional per-brush owner IDs (1-based, 0 = untagged). Result polygons then carry
+    /// <see cref="CsgPolygon.SurfaceTag"/> of the brush face they came from, so materials never need guessing from position.</param>
+    public static CsgSolid? Combine(IEnumerable<(CsgBrush Brush, float4x4 World)> brushes, IReadOnlyList<int>? surfaceOwners = null)
+    {
+        var list = brushes.ToList();
+        int Owner(int index) => surfaceOwners != null && index < surfaceOwners.Count ? surfaceOwners[index] : 0;
+        if (CsgManifold.Available)
+        {
+            // Stairs go in as their extruded editable mesh; the managed BSP is only a fallback (it is slow and recursive,
+            // so a large group sent to it overflows the stack).
+            var native = CsgManifold.Combine(list.Select((brush, index) => (brush.Brush.Shape, brush.Brush.Size, float4x4.CreateTranslation(brush.Brush.Center) * brush.World, brush.Brush.Operation,
+                brush.Brush.Shape is CsgBrushShape.Mesh or CsgBrushShape.Stairs ? brush.Brush.EditableMesh() : null, Owner(index))));
+            if (native != null)
+                return native;
+        }
+        CsgSolid? result = null;
+        for (var index = 0; index < list.Count; index++)
+        {
+            var (brush, world) = list[index];
+            var solid = brush.Solid(world, Owner(index));
+            if (result == null)
+            {
+                result = solid;
+                continue;
+            }
+            result = brush.Operation switch
+            {
+                CsgOperation.Subtract => result.Subtract(solid),
+                CsgOperation.Intersect => result.Intersect(solid),
+                _ => result.Union(solid)
+            };
+        }
+        return result;
+    }
+}

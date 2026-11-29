@@ -1,0 +1,12 @@
+{
+  "id": "brutalforge.networking.relay",
+  "version": "1.0.0",
+  "name": "Hosted Lobby Relay",
+  "description": "Short room codes and outbound UDP tunnels for RakNet clients and separate local servers.",
+  "author": "BrutalForge",
+  "apiVersion": 1,
+  "category": "Networking",
+  "entryAssembly": "BrutalForge.Networking.Relay.dll",
+  "entryType": "BrutalForge.Networking.Relay.RelayPlugin",
+  "platforms": ["win-x64"]
+}

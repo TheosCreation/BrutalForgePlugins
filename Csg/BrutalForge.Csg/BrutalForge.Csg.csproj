@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BrutalForge.Tests" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Generators/BrutalForge.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ManifoldNET" Version="1.0.7-alpha" GeneratePathProperty="true" />
+    <!-- ManifoldNET's targets only copy native for net4x; copy the win-x64 runtime explicitly. -->
+    <None Include="$(PkgManifoldNET)/runtimes/win-x64/native/manifoldc.dll" Link="manifoldc.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(PkgManifoldNET)/runtimes/win-x64/native/tbb12.dll" Link="tbb12.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- ManifoldNET ships no Linux runtime: Plugins/tools/Build-LinuxNatives.ps1 builds this one from the same source commit.
+         Its name differs from manifoldc.dll, so both platforms' natives sit beside every build; publishing and plugin
+         staging drop the other platform's (BrutalForgeStripOtherPlatformNatives, PluginRuntime.IsOtherPlatformNative). -->
+    <None Include="ThirdParty/linux-x64/libmanifoldc.so" Link="libmanifoldc.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />  </ItemGroup>
+</Project>

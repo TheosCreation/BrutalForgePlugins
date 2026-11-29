@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BrutalForge.Tests" />
+    <InternalsVisibleTo Include="BrutalForge.Terrain.Editor" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Generators/BrutalForge.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" />
+  </ItemGroup>
+</Project>

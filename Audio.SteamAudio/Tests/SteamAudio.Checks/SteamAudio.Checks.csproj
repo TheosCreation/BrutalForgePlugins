@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../../Csg/BrutalForge.Csg/BrutalForge.Csg.csproj" /><ProjectReference Include="../../BrutalForge.Audio.SteamAudio/BrutalForge.Audio.SteamAudio.csproj" /><ProjectReference Include="../../../Audio.Fmod/BrutalForge.Audio.Fmod/BrutalForge.Audio.Fmod.csproj" /></ItemGroup>
+</Project>

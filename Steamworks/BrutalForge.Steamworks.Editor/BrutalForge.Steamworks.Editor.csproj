@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../BrutalForge.Steamworks/BrutalForge.Steamworks.csproj" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Editor.Contracts/BrutalForge.Editor.Contracts.csproj" />
+  </ItemGroup>
+</Project>

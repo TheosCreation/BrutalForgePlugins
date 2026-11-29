@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><DefineConstants>$(DefineConstants);LOBBY_SERVICE</DefineConstants></PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="LobbyRelay.Checks" /></ItemGroup>
+  <ItemGroup><Compile Include="../BrutalForge.Networking.Relay/RelayProtocol.cs" Link="RelayProtocol.cs" /></ItemGroup>
+</Project>

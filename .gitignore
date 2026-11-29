@@ -1,0 +1,10 @@
+# Build output lives in the engine checkout's .build folder; keep any stray copies out too.
+**/bin/
+**/obj/
+.build/
+**/.cache/
+*.bfplugin
+**/Packages/Installed/
+**/__pycache__/
+.idea/
+*.DotSettings.user

@@ -1,0 +1,16 @@
+{
+  "id": "brutalforge.audio.fmod",
+  "version": "1.1.0",
+  "name": "FMOD Audio",
+  "description": "Optional FMOD Core backend. Add your FMOD runtime from your SDK after installation; the package does not contain it.",
+  "author": "BrutalForge",
+  "license": "FMOD SDK terms apply to the supplied FMOD runtime",
+  "website": "https://www.fmod.com/download",
+  "apiVersion": 1,
+  "category": "Audio",
+  "entryAssembly": "BrutalForge.Audio.Fmod.dll",
+  "entryType": "BrutalForge.Audio.Fmod.FmodPlugin",
+  "runtimeFile": "fmod.dll",
+  "audioBackendId": "fmod",
+  "platforms": ["win-x64"]
+}

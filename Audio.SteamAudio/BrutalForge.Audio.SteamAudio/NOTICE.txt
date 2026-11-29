@@ -1,0 +1,3 @@
+Steam Audio copyright Valve Corporation. Apache License 2.0.
+Bindings generated from Valve Steam Audio SDK 4.8.1 phonon.h using ClangSharp 21.1.8.4.
+See SteamAudio.LICENSE.md and SteamAudio.THIRDPARTY.md for upstream notices.

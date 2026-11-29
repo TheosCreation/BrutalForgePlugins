@@ -1,0 +1,17 @@
+{
+  "id": "brutalforge.physics.box3d",
+  "version": "1.0.0",
+  "name": "Box3D Physics",
+  "description": "Optional Box3D 3D physics backend. The Windows x64 and Linux x64 native runtimes and Box3D MIT notice are included.",
+  "author": "BrutalForge",
+  "license": "MIT",
+  "website": "https://github.com/erincatto/box3d",
+  "apiVersion": 1,
+  "category": "Physics",
+  "entryAssembly": "BrutalForge.Physics.Box3D.dll",
+  "entryType": "BrutalForge.Physics.Box3D.Box3DPlugin",
+  "runtimeFile": "box3d.dll",
+  "physicsBackend3DId": "box3d",
+  "platforms": ["win-x64", "linux-x64"],
+  "runtimeFiles": { "win-x64": "box3d.dll", "linux-x64": "libbox3d.so" }
+}

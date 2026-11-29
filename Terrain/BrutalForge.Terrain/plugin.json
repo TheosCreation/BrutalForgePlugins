@@ -1,0 +1,14 @@
+{
+  "id": "brutalforge.terrain",
+  "version": "1.0.0",
+  "name": "Terrain",
+  "description": "Low-poly sculptable heightfield terrain with vertex colour painting and static physics collision.",
+  "author": "BrutalForge",
+  "license": "MIT",
+  "apiVersion": 1,
+  "category": "Modeling",
+  "entryAssembly": "BrutalForge.Terrain.dll",
+  "entryType": "BrutalForge.Terrain.TerrainRuntimePlugin",
+  "editorAssembly": "BrutalForge.Terrain.Editor.dll",
+  "platforms": ["win-x64", "linux-x64"]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "brutalforge.voice.opus",
+  "version": "1.0.0",
+  "name": "Opus Voice",
+  "description": "Push-to-talk microphone capture and jitter-buffered positional Opus voice playback.",
+  "author": "BrutalForge",
+  "apiVersion": 1,
+  "category": "Audio",
+  "entryAssembly": "BrutalForge.Voice.Opus.dll",
+  "entryType": "BrutalForge.Voice.Opus.OpusVoicePlugin",
+  "platforms": ["win-x64"]
+}

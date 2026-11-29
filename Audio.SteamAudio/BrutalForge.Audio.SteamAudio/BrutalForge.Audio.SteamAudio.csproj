@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <BrutalSteamAudioSourceDir Condition="'$(BrutalSteamAudioSourceDir)' == ''">$(MSBuildThisFileDirectory)../../../../../Repos/BRUTAL/Brutal.SteamAudio</BrutalSteamAudioSourceDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SteamAudio.Checks" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <ProjectReference Include="$(BrutalSteamAudioSourceDir)/Brutal.SteamAudio.csproj" />
+    <Content Include="$(BrutalSteamAudioSourceDir)/runtimes/win-x64/native/phonon.dll" Link="phonon.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
+

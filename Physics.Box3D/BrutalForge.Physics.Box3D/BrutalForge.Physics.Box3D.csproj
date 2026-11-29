@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <BrutalBox3DSourceDir Condition="'$(BrutalBox3DSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\Repos\BRUTAL\Brutal.Box3D</BrutalBox3DSourceDir>
+    <BrutalBox3DNativeLibrary Condition="'$(BrutalBox3DNativeLibrary)' == ''">$(BrutalBox3DSourceDir)\..\.build\box3d-native-prototype\bin\Release\box3d.dll</BrutalBox3DNativeLibrary>
+    <!-- Built from the same Box3D checkout by Plugins/tools/Build-LinuxNatives.ps1. -->
+    <BrutalBox3DLinuxNativeLibrary Condition="'$(BrutalBox3DLinuxNativeLibrary)' == ''">$(BrutalBox3DSourceDir)\..\.build\box3d-native-linux\libbox3d.so</BrutalBox3DLinuxNativeLibrary>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="$(BrutalBox3DSourceDir)\Box3D.cs" Link="Box3D.cs" />
+    <Compile Include="$(BrutalBox3DSourceDir)\Box3D.gen.cs" Link="Box3D.gen.cs" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <Content Include="$(BrutalBox3DNativeLibrary)" Link="box3d.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(BrutalBox3DLinuxNativeLibrary)" Link="libbox3d.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(BrutalBox3DSourceDir)\LICENSES\BRUTAL-BOX3D-THIRD-PARTY-NOTICES.txt" Link="LICENSES\BRUTAL-BOX3D-THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ValidateBrutalBox3DLocalFiles" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(BrutalBox3DSourceDir)\Box3D.cs') or !Exists('$(BrutalBox3DSourceDir)\Box3D.gen.cs')" Text="The local Box3D binding source was not found. Set BrutalBox3DSourceDir to the Brutal.Box3D source directory." />
+    <Error Condition="!Exists('$(BrutalBox3DNativeLibrary)')" Text="The local Box3D native DLL was not found. Set BrutalBox3DNativeLibrary to a built Windows Box3D DLL." />
+    <Error Condition="!Exists('$(BrutalBox3DLinuxNativeLibrary)')" Text="The Linux Box3D library was not found. Run Plugins/tools/Build-LinuxNatives.ps1 or set BrutalBox3DLinuxNativeLibrary." />
+    <Error Condition="!Exists('$(BrutalBox3DSourceDir)\LICENSES\BRUTAL-BOX3D-THIRD-PARTY-NOTICES.txt')" Text="The Box3D third-party notice was not found." />
+  </Target>
+</Project>

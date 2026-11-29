@@ -1,0 +1,12 @@
+{
+  "id": "brutalforge.networking.raknet",
+  "version": "1.0.0",
+  "name": "BRUTAL RakNet",
+  "description": "Reliable ordered UDP packet transport through BRUTAL RakNet.",
+  "author": "BrutalForge",
+  "apiVersion": 1,
+  "category": "Networking",
+  "entryAssembly": "BrutalForge.Networking.RakNet.dll",
+  "entryType": "BrutalForge.Networking.RakNet.RakNetPlugin",
+  "platforms": ["win-x64"]
+}
