@@ -54,6 +54,30 @@ ProBuilder-style constructive solid geometry for the editor, shipped as a real
 TrenchBroom-style level editing (grid on brush faces, grid keys, material browser, face painting) and the plan for the
 rest is in [TrenchBroom parity](#trenchbroom-parity).
 
+### CSG mode
+
+The **CSG** button at the end of the Scene view toolbar (or CSG / CSG Mode) turns on CSG mode
+(`Csg.Editor/CsgModeTool.cs`): the snap grid is drawn on brush faces and the **CSG Tools** panel opens. The panel holds
+every CSG option, in the standalone and the in-game Workshop editor alike:
+
+- **Create**: pick Add, Subtract or Intersect and a shape, then drag on a brush face or the ground to draw the base (snapped
+  to the grid; on a face the brush grows out of it, as in TrenchBroom), move the mouse to set the height, and click (or
+  Enter). Shift keeps the tool for another brush; Esc cancels. New brushes get the material browser's current material.
+- **Selection**: the brush's operation, Object / Vertex / Edge / Face mode, and the shape's own settings (size, steps,
+  sides, angle, thickness, inner radius, roof style, pillar heights), edited live as one undo step per drag. The inspector
+  hides the settings the shape does not use.
+- **Modelling**: the element operations of the current mode, and **Bevel** (`Ctrl+B`): Amount and Segments (1 is a flat
+  chamfer, more round it). Edge mode bevels the selected edges, Face mode the outline of the selected faces, Object mode
+  every sharp edge. Convex edges are cut, concave edges filled; faces keep their material slots (`Geometry/CsgBevel.cs`).
+- **Object**: Center Pivot (the origin moves to the brushes' centre, the brushes stay), Snap to Grid, Snap Edge to Edge
+  (one object) and Combine (several).
+- **Material**: the current material, the browser and face painting.
+
+Shapes (`Geometry/CsgShapes.cs`, after the ProBuilder Tools generators) each fill the brush's size box, so the face handles
+resize them: Box, Wedge (ramp), Cylinder, Cone (4 sides make a pyramid), Sphere, Pipe, Stairs, Curved Stairs (inner radius,
+turn angle, clockwise; filled up to 350 degrees, or floating steps past a full turn), Arch (band thickness and sweep),
+Pillar (base and capital heights, shaft width; 4 sides make it square) and Roof (gable, hip or shed).
+
 ### Status
 
 | Layer | State |
@@ -71,7 +95,10 @@ rest is in [TrenchBroom parity](#trenchbroom-parity).
 | Brush face handles / dimensions / extension / adjoining brush extrusion | Done (`T`, brush inspector) |
 | Multi-object grouping | Later |
 | Editable mesh brushes: vertex / edge / face selection, gizmo move/rotate/scale, extrude, inset, subdivide, connect, loop cut, merge, weld | Done (`Geometry/CsgEditableMesh.cs`, `Csg.Editor/CsgMeshEditor.cs`, `--csg-mesh-test`) |
-| UV editing, bevel, bridge, open (non-solid) meshes | Later |
+| Bevel (chamfer and round, edges / face outline / all edges) | Done (`Geometry/CsgBevel.cs`, CSG Tools panel, `Ctrl+B`) |
+| Generated shapes: wedge, cone, pipe, curved stairs, arch, pillar, roof | Done (`Geometry/CsgShapes.cs`) |
+| CSG mode: toolbar toggle, face grid, CSG Tools panel, drag-to-create | Done (`Csg.Editor/CsgModeTool.cs`) |
+| UV editing, bridge, collapse, open (non-solid) meshes, polygon/path/trim/array/floor-plan generators | Later |
 
 ### Brush editing
 
@@ -251,7 +278,7 @@ Projects drawn by `PrimitiveScenePresentation` (no game viewport) do not draw it
 ### Keys
 
 Our scene view keeps its Unity-style transform keys (Q view, W move, E rotate, R scale, T rect) and its right-mouse fly
-camera (WASD, Q/E). TrenchBroom keys that do not collide with them are used as-is; colliding ones are listed with ours.
+camera (WASD, Q/E); middle-drag pans, as in TrenchBroom. TrenchBroom keys that do not collide with them are used as-is; colliding ones are listed with ours.
 
 | Action | TrenchBroom | Here |
 | --- | --- | --- |
@@ -262,7 +289,7 @@ camera (WASD, Q/E). TrenchBroom keys that do not collide with them are used as-i
 | Delete | `Del` | `Del` with the Hierarchy or Scene view focused |
 | Move objects by grid | arrows, `PgUp`/`PgDown` | planned |
 | Duplicate and move | `Ctrl`+arrows | planned |
-| Brush (shape) tool | `B` | planned |
+| Brush (shape) tool | `B` | CSG Tools panel: pick a shape, drag the base, move for the height, click |
 | Clip tool, toggle side, apply | `C`, `Ctrl+Return`, `Return` | planned |
 | Vertex / edge / face tool | `V` / `E` / `F` | Tab then `1`/`2`/`3` (editable mesh) |
 | Rotate / scale / shear tool | `R` / `T` / `G` | `E` / `R` gizmos; shear planned |

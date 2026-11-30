@@ -105,23 +105,53 @@ public sealed class CsgEditorTool : IEditorSceneTool
 {
     private readonly EditorSceneToolContext context;
     private readonly CsgMeshEditor mesh;
+    private readonly CsgEdgeSnap edgeSnap;
     /// <summary>The material browser this editor shares with the CSG menus (see "TrenchBroom parity" in Plugins/Csg/README.md).</summary>
     public CsgMaterialBrowser Materials { get; }
     public CsgEditorTool(EditorSceneToolContext context, CsgMaterialBrowser? materials = null)
     {
         this.context=context;
         mesh=new(context);
+        edgeSnap=new(context);
         Materials=materials ?? new();
         Materials.Attach(context);
         Materials.SelectedFaces=SelectedFaces;
     }
     internal CsgMeshEditor MeshEditor => mesh;
-    public void Reset() { csgGizmoOwnerId=null; csgGizmoIndex=-1; csgGizmoStart=null; csgGizmoDragging=false; mesh.Reset(); }
+    public void Reset() { csgGizmoOwnerId=null; csgGizmoIndex=-1; csgGizmoStart=null; csgGizmoDragging=false; mesh.Reset(); edgeSnap.Reset(); }
     public bool Supports(AssetNode component) => CsgBrushGizmos.Supported(component);
-    public bool CapturesMouse() => mesh.CapturesMouse || Materials.CapturesMouse;
+    public bool CapturesMouse() => edgeSnap.CapturesMouse || mesh.CapturesMouse || Materials.CapturesMouse;
     /// <summary>Element modes use 1/2/3 for vertex, edge and face; otherwise the number keys set the grid size.</summary>
     public bool UsesNumberKeys() => mesh.Mode!=CsgSelectMode.Object;
-    public void DrawScene(float4x4 view,float4x4 projection,float2 origin,float2 size) => Materials.DrawScene(context,view,projection,origin,size);
+    public void DrawScene(float4x4 view,float4x4 projection,float2 origin,float2 size)
+    {
+        if (edgeSnap.Active) edgeSnap.Draw(view,projection,origin,size);
+        else Materials.DrawScene(context,view,projection,origin,size);
+    }
+
+    internal bool CanSnapEdges => !context.Playing() && context.Selection() is [var entity] && CsgEdgeSnap.CanStart(entity);
+
+    internal string? StartEdgeSnap()
+    {
+        if (context.Playing() || context.Selection() is not [var entity] || !CsgEdgeSnap.CanStart(entity))
+            return "Select one active additive CSG object to move.";
+        Materials.Paint=false;
+        mesh.SetMode(CsgSelectMode.Object);
+        edgeSnap.Start(entity);
+        return null;
+    }
+
+    internal string? UnionSelectedBrushes()
+    {
+        if (context.Playing()) return "Stop play mode to combine brushes.";
+        var error=CsgBrushUnion.Combine(context.Scene(),context.Selection(),context.Change,context.Select);
+        if (error==null)
+        {
+            Reset();
+            context.RefreshViewport();
+        }
+        return error;
+    }
     public void DrawWindows() => Materials.DrawWindow(context);
     /// <summary>The faces selected in face mode on the selected mesh brush, for the material browser.</summary>
     private (AssetNode Component,IReadOnlyCollection<int> Faces)? SelectedFaces()
@@ -346,6 +376,7 @@ public sealed class CsgEditorTool : IEditorSceneTool
     }
     public bool DrawGizmo(AssetNode owner,float4x4 reflect,float4x4 view,float4x4 projection,float2 origin,float2 size)
     {
+        if (edgeSnap.Active) return true;
         var component=ActiveCsgBrush(owner);
         if (component==null || context.Playing()) return false;
         mesh.Shortcuts(owner,component,origin,size);

@@ -15,7 +15,14 @@ public sealed class CsgPlugin : IEditorPlugin
         CsgRuntimePlugin.Register();
         // One browser per editor: its current material is what the CSG menus give new brushes.
         var materials = new BrutalForge.Editor.CsgMaterialBrowser();
-        context.RegisterSceneTool?.Invoke(tool => new BrutalForge.Editor.CsgEditorTool(tool, materials));
+        BrutalForge.Editor.CsgEditorTool? csgTool = null;
+        context.RegisterSceneTool?.Invoke(tool => csgTool = new BrutalForge.Editor.CsgEditorTool(tool, materials));
+        // CSG mode: the toolbar toggle, face grid, CSG Tools panel and drag-to-create (CsgModeTool.cs).
+        BrutalForge.Editor.CsgModeTool? csgMode = null;
+        context.RegisterSceneTool?.Invoke(tool => csgMode = new BrutalForge.Editor.CsgModeTool(tool, materials, () => csgTool));
+        context.RegisterMenu("CSG / CSG Mode", () => { if (csgMode != null) csgMode.Enabled = !csgMode.Enabled; });
+        context.RegisterMenu("CSG / Snap Edges", () => Report(csgTool?.StartEdgeSnap()));
+        context.RegisterMenu("CSG / Union Selected", () => Report(csgTool?.UnionSelectedBrushes()));
         context.RegisterMenu("CSG / Material Browser", () => materials.Open = true);
         context.RegisterSceneTool?.Invoke(tool => new RoadTool(tool));
         context.RegisterMenu("CSG / Road", () => context.Change(() =>
@@ -36,6 +43,12 @@ public sealed class CsgPlugin : IEditorPlugin
             context.Select(entity);
         }));
         context.RegisterMenu("CSG / Apply", () => Apply(context));
+
+        void Report(string? error)
+        {
+            if (error != null)
+                context.WriteConsole?.Invoke(error);
+        }
     }
 
     private static void Add(EditorPluginContext context, CsgBrushShape shape, string material)

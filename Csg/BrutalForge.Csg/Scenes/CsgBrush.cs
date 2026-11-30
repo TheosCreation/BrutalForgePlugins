@@ -21,12 +21,40 @@ public enum CsgTextureSpace
     World, Object
 }
 
-/// <summary>The solid shape a CSG brush produces.</summary>
+/// <summary>
+/// The solid shape a CSG brush produces. Every shape except <see cref="Mesh"/> fills the box of <see cref="CsgBrush.Size"/>
+/// half extents (spheres and cylinders by radius), so it can be resized by its faces; see <see cref="CsgShapes"/>.
+/// </summary>
 public enum CsgBrushShape
 {
     Box, Sphere, Cylinder, Stairs,
     /// <summary>Editable polygon mesh stored in <see cref="CsgBrush.Mesh"/>; vertices, edges and faces are edited in the scene view.</summary>
-    Mesh
+    Mesh,
+    /// <summary>A ramp: the box with its top sloping up along local +Z.</summary>
+    Wedge,
+    /// <summary>A cone pointing up local +Y with <see cref="CsgBrush.Sides"/> sides (4 makes a pyramid).</summary>
+    Cone,
+    /// <summary>A curved band <see cref="CsgBrush.Thickness"/> thick sweeping <see cref="CsgBrush.Angle"/> degrees over the box.</summary>
+    Arch,
+    /// <summary>A tube with walls <see cref="CsgBrush.Thickness"/> thick.</summary>
+    Pipe,
+    /// <summary>A shaft between a wider base and capital (<see cref="CsgBrush.BaseHeight"/>, <see cref="CsgBrush.CapitalHeight"/>); 4 sides make it square.</summary>
+    Pillar,
+    /// <summary>A gable, hip or shed roof (<see cref="CsgBrush.RoofStyle"/>) from the eaves at the bottom of the box to the ridge at its top.</summary>
+    Roof,
+    /// <summary>Stairs winding <see cref="CsgBrush.Angle"/> degrees around local +Y, from <see cref="CsgBrush.InnerRadius"/> out to the size.</summary>
+    CurvedStairs
+}
+
+/// <summary>The shape of a <see cref="CsgBrushShape.Roof"/> brush.</summary>
+public enum CsgRoofStyle
+{
+    /// <summary>Two slopes meeting at a ridge along local X, with vertical gable ends.</summary>
+    Gable,
+    /// <summary>Slopes on all four sides; a square footprint makes a pyramid.</summary>
+    Hip,
+    /// <summary>One slope rising along local +Z (a lean-to).</summary>
+    Shed
 }
 
 /// <summary>
@@ -49,6 +77,36 @@ public sealed class CsgBrush : ComponentDocument
     /// <summary>Number of treads for a stair brush. Stairs rise along local +Z.</summary>
     [JsonSerialization(Name = "stepCount")]
     public int StepCount = 8;
+    /// <summary>Segments around a cone, pipe or pillar, or along an arch (3-64). 4 makes a square pillar or a pyramid.</summary>
+    [JsonSerialization(Name = "sides")]
+    public int Sides = 16;
+    /// <summary>Wall thickness of an arch band or pipe, and the depth of floating curved-stair steps, in brush units.</summary>
+    [JsonSerialization(Name = "thickness")]
+    public float Thickness = .25f;
+    /// <summary>Degrees an arch sweeps (180 is a half circle) or curved stairs turn.</summary>
+    [JsonSerialization(Name = "angle")]
+    public float Angle = 180;
+    /// <summary>Curved stairs: radius of the steps' inner edge, in brush units; the outer edge is the size.</summary>
+    [JsonSerialization(Name = "innerRadius")]
+    public float InnerRadius = .5f;
+    /// <summary>Curved stairs turn clockwise seen from above as they climb.</summary>
+    [JsonSerialization(Name = "clockwise")]
+    public bool Clockwise = false;
+    /// <summary>Curved stairs fill down to the bottom (up to 350 degrees). Off builds floating steps <see cref="Thickness"/>
+    /// deep, which can wind past a full turn.</summary>
+    [JsonSerialization(Name = "filled")]
+    public bool Filled = true;
+    [JsonSerialization(Name = "roofStyle")]
+    public CsgRoofStyle RoofStyle = CsgRoofStyle.Gable;
+    /// <summary>Pillar: height of the base, in brush units.</summary>
+    [JsonSerialization(Name = "baseHeight")]
+    public float BaseHeight = .25f;
+    /// <summary>Pillar: height of the capital, in brush units.</summary>
+    [JsonSerialization(Name = "capitalHeight")]
+    public float CapitalHeight = .25f;
+    /// <summary>Pillar: the shaft's width as a fraction of the base and capital (0.1-1).</summary>
+    [JsonSerialization(Name = "shaftScale")]
+    public float ShaftScale = .7f;
     /// <summary>Editable mesh data for <see cref="CsgBrushShape.Mesh"/>, relative to <see cref="Center"/>. See <see cref="CsgEditableMesh.Encode"/>.</summary>
     [JsonSerialization(Name = "mesh")]
     public string Mesh = "";
@@ -167,8 +225,9 @@ public sealed class CsgBrush : ComponentDocument
             CsgBrushShape.Sphere => CsgBrushes.Sphere(new float3(0), Size.X),
             CsgBrushShape.Cylinder => CsgBrushes.Cylinder(new float3(0, -Size.Y, 0), new float3(0, Size.Y, 0), Size.X),
             CsgBrushShape.Stairs => StairSolid(Size, StepCount),
-            CsgBrushShape.Mesh => null,
-            _ => CsgBrushes.Box(new float3(0), Size)
+            CsgBrushShape.Box => CsgBrushes.Box(new float3(0), Size),
+            // Mesh brushes and generated shapes (CsgShapes) build from their editable mesh.
+            _ => null
         };
         var matrix = float4x4.CreateTranslation(Center) * world;
         if (local == null)
@@ -183,9 +242,12 @@ public sealed class CsgBrush : ComponentDocument
     /// The brush as an editable mesh relative to <see cref="Center"/>. Mesh brushes parse their stored data;
     /// primitives (and mesh brushes with missing data) generate clean topology from their size.
     /// </summary>
-    public CsgEditableMesh EditableMesh()
-        => (Shape == CsgBrushShape.Mesh ? CsgEditableMesh.Parse(Mesh) : null)
-           ?? CsgEditableMesh.FromShape(Shape == CsgBrushShape.Mesh ? CsgBrushShape.Box : Shape, Size, StepCount);
+    public CsgEditableMesh EditableMesh() => Shape switch
+    {
+        CsgBrushShape.Mesh => CsgEditableMesh.Parse(Mesh) ?? CsgEditableMesh.FromShape(CsgBrushShape.Box, Size),
+        CsgBrushShape.Box or CsgBrushShape.Sphere or CsgBrushShape.Cylinder or CsgBrushShape.Stairs => CsgEditableMesh.FromShape(Shape, Size, StepCount),
+        _ => CsgShapes.Build(this)
+    };
 
     private static CsgSolid StairSolid(float3 size, int requestedSteps)
     {
@@ -214,7 +276,7 @@ public sealed class CsgBrush : ComponentDocument
             // Stairs go in as their extruded editable mesh; the managed BSP is only a fallback (it is slow and recursive,
             // so a large group sent to it overflows the stack).
             var native = CsgManifold.Combine(list.Select((brush, index) => (brush.Brush.Shape, brush.Brush.Size, float4x4.CreateTranslation(brush.Brush.Center) * brush.World, brush.Brush.Operation,
-                brush.Brush.Shape is CsgBrushShape.Mesh or CsgBrushShape.Stairs ? brush.Brush.EditableMesh() : null, Owner(index))));
+                brush.Brush.Shape is CsgBrushShape.Box or CsgBrushShape.Sphere or CsgBrushShape.Cylinder ? null : brush.Brush.EditableMesh(), Owner(index))));
             if (native != null)
                 return native;
         }
