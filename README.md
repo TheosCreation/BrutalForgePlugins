@@ -66,8 +66,8 @@ Official packages are published as a GitHub Release whose assets are every `.bfp
 `catalog.json`. Editors read `https://github.com/TheosCreation/BrutalForgePlugins/releases/latest/download/catalog.json`
 and download packages beside it, so the newest release is what everyone sees.
 
-- **Automatically:** run the **Release plugins** workflow from the Actions tab, or push a tag such as
-  `v2026.12.1`. It checks out the engine, builds every package and creates the release. Plugins that
+- **Automatically:** push to `master` or push a tag such as `v2026.12.1`. You can also run **Release plugins**
+  from the Actions tab. It checks out the engine, builds the packages and publishes the catalog. Plugins that
   need a local BRUTAL source checkout (Box3D, Steam Audio, Voice) are skipped there.
 - **From a maintainer machine** (all plugins): run `Plugins/tools/Build-PluginPackages.ps1 -Configuration Release`
   from the engine folder, then create a release and attach every file in the engine's

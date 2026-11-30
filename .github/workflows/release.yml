@@ -1,12 +1,13 @@
 # Builds every official plugin package and publishes them, with catalog.json, as a GitHub Release.
 # The engine's Package Manager reads .../releases/latest/download/catalog.json and downloads the
 # packages beside it, so the newest release is what editors see.
-# Run it from the Actions tab (Run workflow) or push a tag such as v2026.12.1.
+# Push to master, push a version tag, or run it from the Actions tab.
 name: Release plugins
 
 on:
   workflow_dispatch:
   push:
+    branches: [master]
     tags: ['v*']
 
 permissions:
@@ -14,6 +15,7 @@ permissions:
 
 jobs:
   release:
+    if: ${{ github.event_name != 'push' || !github.event.deleted }}
     runs-on: windows-latest
     steps:
       # Plugins build against the engine, so check it out with this repository in its Plugins folder.
@@ -42,6 +44,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { 'v' + (Get-Date -Format 'yyyy.MM.dd-HHmm') }
-          $files = @('catalog.json') + (Get-ChildItem -Filter *.bfplugin | ForEach-Object Name)
-          gh release create $tag @files --repo '${{ github.repository }}' --title "Plugins $tag" --notes "Plugin packages and catalog.json for the BrutalForge Package Manager." --latest
+          $catalog = Get-Content -LiteralPath 'catalog.json' -Raw | ConvertFrom-Json
+          if (!$catalog.plugins) { throw 'Plugin catalog is empty.' }
+          $files = @('catalog.json')
+          foreach ($plugin in $catalog.plugins) {
+            $file = $plugin.downloadUrl
+            if ([IO.Path]::GetFileName($file) -cne $file -or !(Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Catalog package missing: $file"
+            }
+            if ((Get-FileHash -LiteralPath $file).Hash -ne $plugin.sha256) {
+              throw "Catalog checksum mismatch: $file"
+            }
+            $files += $file
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+            $targetArgs = @('--verify-tag')
+          } else {
+            $tag = "v$([DateTime]::UtcNow.ToString('yyyy.MM.dd'))-build.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+            $targetArgs = @('--target', $env:GITHUB_SHA)
+          }
+          $releaseArgs = @('release', 'create', $tag) + $files + $targetArgs + @(
+            '--repo', $env:GITHUB_REPOSITORY, '--title', "Plugins $tag", '--notes',
+            'Plugin packages and catalog.json for the BrutalForge Package Manager.', '--latest'
+          )
+          gh @releaseArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the plugin release.' }
