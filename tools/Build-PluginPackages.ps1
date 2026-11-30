@@ -10,7 +10,7 @@ $pluginSource=Join-Path $pluginWorkspace 'Plugins/Audio.Fmod/BrutalForge.Audio.F
 $box3dSource=Join-Path $pluginWorkspace 'Plugins/Physics.Box3D/BrutalForge.Physics.Box3D'
 $steamSource=Join-Path $pluginWorkspace 'Plugins/Steamworks/BrutalForge.Steamworks'
 $pluginRegistry=Join-Path $pluginWorkspace '.build/PackageRegistry'
-& $pluginDotnet build (Join-Path $pluginSource 'BrutalForge.Audio.Fmod.csproj') -c $Configuration --nologo -v quiet
+& $pluginDotnet build (Join-Path $pluginSource 'BrutalForge.Audio.Fmod.csproj') -c $Configuration --nologo -v minimal
 if($LASTEXITCODE -ne 0) {throw 'Optional FMOD adapter build failed.'}
 $pluginBinary=Join-Path $pluginWorkspace ".build/bin/BrutalForge.Audio.Fmod/$Configuration/net10.0"
 New-Item -ItemType Directory -Path $pluginRegistry -Force | Out-Null

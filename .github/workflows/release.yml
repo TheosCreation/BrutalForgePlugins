@@ -16,7 +16,8 @@ permissions:
 jobs:
   release:
     if: ${{ github.event_name != 'push' || !github.event.deleted }}
-    runs-on: windows-latest
+    # Build-EditorGizmo.ps1 uses the Visual Studio 17 2022 CMake generator.
+    runs-on: windows-2022
     steps:
       # Plugins build against the engine, so check it out with this repository in its Plugins folder.
       - uses: actions/checkout@v5
