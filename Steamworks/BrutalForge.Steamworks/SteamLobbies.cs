@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using BrutalForge.Runtime.Networking;
+using BrutalForge.Networking;
 
 namespace BrutalForge.Steamworks;
 

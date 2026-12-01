@@ -5,6 +5,7 @@
   "description": "Short room codes and outbound UDP tunnels for RakNet clients and separate local servers.",
   "author": "BrutalForge",
   "apiVersion": 1,
+  "dependencies": ["brutalforge.networking"],
   "category": "Networking",
   "entryAssembly": "BrutalForge.Networking.Relay.dll",
   "entryType": "BrutalForge.Networking.Relay.RelayPlugin",

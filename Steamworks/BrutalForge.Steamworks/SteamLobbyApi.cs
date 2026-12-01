@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Steamworks;
-using BrutalForge.Runtime.Networking;
+using BrutalForge.Networking;
 
 namespace BrutalForge.Steamworks;
 

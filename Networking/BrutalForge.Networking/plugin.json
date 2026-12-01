@@ -1,0 +1,14 @@
+{
+  "id": "brutalforge.networking",
+  "version": "1.0.0",
+  "name": "Multiplayer",
+  "description": "Generic multiplayer layer: packet transport and lobby contracts, the typed server event bus, local datagram tunnels and the editor's two-player Play modes. Install a transport plugin (such as BRUTAL RakNet) to carry the packets.",
+  "author": "BrutalForge",
+  "license": "MIT",
+  "apiVersion": 1,
+  "category": "Networking",
+  "entryAssembly": "BrutalForge.Networking.dll",
+  "entryType": "BrutalForge.Networking.NetworkingPlugin",
+  "editorAssembly": "BrutalForge.Networking.Editor.dll",
+  "platforms": ["win-x64", "linux-x64"]
+}

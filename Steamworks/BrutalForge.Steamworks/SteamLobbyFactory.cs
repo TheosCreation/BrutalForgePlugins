@@ -1,4 +1,4 @@
-using BrutalForge.Runtime.Networking;
+using BrutalForge.Networking;
 
 namespace BrutalForge.Steamworks;
 

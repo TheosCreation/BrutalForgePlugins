@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BrutalForge.Networking/BrutalForge.Networking.csproj" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Authoring/BrutalForge.Authoring.csproj" />
+  </ItemGroup>
+</Project>

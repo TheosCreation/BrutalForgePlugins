@@ -2,6 +2,8 @@
   <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <!-- Multiplayer plugin contracts (NetworkTransport, LobbyTransport); this plugin supplies an implementation. -->
+    <ProjectReference Include="../../Networking/BrutalForge.Networking/BrutalForge.Networking.csproj" />
     <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

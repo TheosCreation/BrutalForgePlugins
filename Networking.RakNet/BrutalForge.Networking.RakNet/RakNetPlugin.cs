@@ -1,6 +1,6 @@
 using System.Text;
 using Brutal.RakNetApi;
-using BrutalForge.Runtime.Networking;
+using BrutalForge.Networking;
 using BrutalForge.Runtime.Plugins;
 
 namespace BrutalForge.Networking.RakNet;

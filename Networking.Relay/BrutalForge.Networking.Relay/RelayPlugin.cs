@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
-using BrutalForge.Runtime.Networking;
+using BrutalForge.Networking;
 using BrutalForge.Runtime.Plugins;
 
 namespace BrutalForge.Networking.Relay;

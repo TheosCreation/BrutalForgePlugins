@@ -5,6 +5,7 @@
   "description": "Reliable ordered UDP packet transport through BRUTAL RakNet.",
   "author": "BrutalForge",
   "apiVersion": 1,
+  "dependencies": ["brutalforge.networking"],
   "category": "Networking",
   "entryAssembly": "BrutalForge.Networking.RakNet.dll",
   "entryType": "BrutalForge.Networking.RakNet.RakNetPlugin",

@@ -16,6 +16,8 @@ public sealed class TerrainRuntimePlugin : IEnginePlugin
     {
         BuiltinComponents.Register<Terrain>(Terrain.TypeId);
         SceneGeometryExtensions.Register(new TerrainGeometryProvider());
+        // The sculpt tool outlines terrain itself; a selection silhouette would rebuild over every triangle each sculpted frame.
+        BrutalForge.Runtime.Rendering.SceneRenderer.ExcludeFromSelectionOutline(Terrain.TypeId);
     }
 }
 

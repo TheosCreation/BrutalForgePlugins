@@ -1,5 +1,5 @@
 using BrutalForge.Runtime.Plugins;
-using BrutalForge.Runtime.Networking;
+using BrutalForge.Networking;
 using Steamworks;
 using System.Runtime.InteropServices;
 

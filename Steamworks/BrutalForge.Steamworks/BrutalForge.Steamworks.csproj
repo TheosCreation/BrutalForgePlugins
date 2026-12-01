@@ -6,6 +6,8 @@
     <None Remove="ThirdParty/**/*.dll" />
     <InternalsVisibleTo Include="SteamMultiplayer.Checks" />
     <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <!-- Multiplayer plugin contracts (NetworkTransport, LobbyTransport); this plugin supplies an implementation. -->
+    <ProjectReference Include="../../Networking/BrutalForge.Networking/BrutalForge.Networking.csproj" />
     <Reference Include="Steamworks.NET">
       <HintPath Condition="'$(RuntimeIdentifier)' != 'linux-x64'">ThirdParty/Steamworks.NET/Steamworks.NET.dll</HintPath>
       <HintPath Condition="'$(RuntimeIdentifier)' == 'linux-x64'">ThirdParty/Steamworks.NET/linux-x64/Steamworks.NET.dll</HintPath>
