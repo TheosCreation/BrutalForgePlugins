@@ -35,6 +35,7 @@ public sealed class CsgMeshEditor(EditorSceneToolContext context)
     private string? ownerId;
     private int captureFrame = -1;
     private bool dragging;
+    private CsgEditableMesh? dragPreview;
     private CsgEditableMesh? dragStart;
     private HashSet<int> dragVertices = [];
     private float4x4 dragStartModel;
@@ -54,6 +55,7 @@ public sealed class CsgMeshEditor(EditorSceneToolContext context)
         ownerId = null;
         ClearSelection();
         dragging = false;
+        dragPreview = null;
         pressing = false;
     }
 
@@ -275,6 +277,7 @@ public sealed class CsgMeshEditor(EditorSceneToolContext context)
         Mode = CsgSelectMode.Object;
         ClearSelection();
         dragging = false;
+        dragPreview = null;
         pressing = false;
     }
 
@@ -339,13 +342,20 @@ public sealed class CsgMeshEditor(EditorSceneToolContext context)
         }
         captureFrame = ImGui.GetFrameCount();
         var brush = Load(component);
-        var mesh = brush.EditableMesh();
+        var mesh = dragPreview ?? brush.EditableMesh();
         Validate(mesh);
         var model = float4x4.CreateTranslation(brush.Center) * reflect * SceneDocument.World(owner) * reflect;
         var viewProjection = view * projection;
         var frame = new Frame(mesh, model);
         frame.Compute(viewProjection, origin, size);
         var io = ImGui.GetIO();
+        if (dragging && ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            dragging = false;
+            dragStart = null;
+            dragPreview = null;
+            return true;
+        }
         var mouse = io.MousePos;
         var hovered = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(origin, origin + size) && !io.MouseDown[1];
 
@@ -400,15 +410,16 @@ public sealed class CsgMeshEditor(EditorSceneToolContext context)
                 var local = frame.Model * (startInverse * gizmoModel) * modelInverse;
                 var edited = dragStart!.Clone();
                 edited.Transform(dragVertices, local);
-                context.Change(() => Write(component, edited), true);
-                context.RefreshViewport();
+                dragPreview = edited;
             }
         }
         if (dragging && !SceneGizmo.bf_gizmo_using())
         {
+            if (dragPreview is { } edited)
+                context.Change(() => Write(component, edited), false);
             dragging = false;
             dragStart = null;
-            context.EndGesture();
+            dragPreview = null;
         }
         return dragging;
     }

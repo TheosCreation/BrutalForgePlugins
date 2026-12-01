@@ -16,6 +16,7 @@ public static class CsgSceneEmission
 {
     public static void Append(SceneGeometry scene, AssetNode document, GameAssetCatalog? catalog = null)
     {
+        var collisionStart = scene.Collision.Count;
         foreach (var part in CsgSceneSolid.Evaluate(document, catalog))
         {
         var solid = part.Solid;
@@ -53,5 +54,6 @@ public static class CsgSceneEmission
             foreach (var hull in hulls)
                 foreach (var (a, b, c) in hull.Triangles())
                     scene.Collision.Add(new CollisionTriangle(a, b, c) { Layer = layer });
+        scene.BrushCollision = (collisionStart, scene.Collision.Count - collisionStart);
     }
 }

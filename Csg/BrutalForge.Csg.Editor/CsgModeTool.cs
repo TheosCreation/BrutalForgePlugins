@@ -22,8 +22,8 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
     [
         (CsgBrushShape.Box, "Box"), (CsgBrushShape.Wedge, "Wedge"), (CsgBrushShape.Cylinder, "Cylinder"),
         (CsgBrushShape.Cone, "Cone"), (CsgBrushShape.Sphere, "Sphere"), (CsgBrushShape.Pipe, "Pipe"),
-        (CsgBrushShape.Stairs, "Stairs"), (CsgBrushShape.CurvedStairs, "Curved Stairs"), (CsgBrushShape.Arch, "Arch"),
-        (CsgBrushShape.Pillar, "Pillar"), (CsgBrushShape.Roof, "Roof")
+        (CsgBrushShape.Stairs, "Stairs"), (CsgBrushShape.Arch, "Arch"), (CsgBrushShape.Pillar, "Pillar"),
+        (CsgBrushShape.Roof, "Roof"), (CsgBrushShape.Trim, "Trim"), (CsgBrushShape.FloorPlan, "Floor Plan")
     ];
 
     /// <summary>CSG mode is on: the face grid and the CSG Tools panel show.</summary>
@@ -72,13 +72,16 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
     {
         ["stepCount"] = [CsgBrushShape.Stairs, CsgBrushShape.CurvedStairs],
         ["sides"] = [CsgBrushShape.Cone, CsgBrushShape.Arch, CsgBrushShape.Pipe, CsgBrushShape.Pillar],
-        ["thickness"] = [CsgBrushShape.Arch, CsgBrushShape.Pipe, CsgBrushShape.CurvedStairs],
+        ["thickness"] = [CsgBrushShape.Arch, CsgBrushShape.Pipe, CsgBrushShape.CurvedStairs, CsgBrushShape.Trim, CsgBrushShape.FloorPlan],
         ["angle"] = [CsgBrushShape.Arch, CsgBrushShape.CurvedStairs],
         ["innerRadius"] = [CsgBrushShape.CurvedStairs], ["clockwise"] = [CsgBrushShape.CurvedStairs], ["filled"] = [CsgBrushShape.CurvedStairs],
         ["roofStyle"] = [CsgBrushShape.Roof],
         ["baseHeight"] = [CsgBrushShape.Pillar], ["capitalHeight"] = [CsgBrushShape.Pillar], ["shaftScale"] = [CsgBrushShape.Pillar]
     };
-    public bool HidesField(AssetNode component, string name) => shapeFields.TryGetValue(name, out var shapes) && !shapes.Contains(ShapeOf(component));
+    public bool HidesField(AssetNode component, string name) => name is "generatorPath" or "generatorProfile" or "roofWing"
+        || name == "closedPath" && ShapeOf(component) != CsgBrushShape.Trim
+        || name == "stairBend" && ShapeOf(component) != CsgBrushShape.Stairs
+        || shapeFields.TryGetValue(name, out var shapes) && !shapes.Contains(ShapeOf(component));
     private static CsgBrushShape ShapeOf(AssetNode component)
         => Enum.TryParse<CsgBrushShape>(component.Children().FirstOrDefault(f => (string?)f.Property("name") == "shape")?.Value, out var shape)
            && Enum.IsDefined(shape) ? shape : CsgBrushShape.Box;
@@ -138,6 +141,16 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
         }
         if (Creating != null)
             ImGui.TextWrapped("Drag on a face or the ground to draw the base, move the mouse to set the height, then click. Shift keeps the tool for another; Esc cancels."u8);
+        if (ImGui.Button("Prefab Array"u8))
+        {
+            Disarm();
+            context.Change(() =>
+            {
+                var entity = context.Scene().CreateEntity("Prefab Array", context.NewObjectParent());
+                entity.Add(BuiltinComponents.Create(new BrutalForge.Csg.PrefabArray()));
+                context.Select(entity);
+            }, false);
+        }
 
         var selection = context.Selection().Where(CsgSceneSolid.HasCsgBrush).ToList();
         ImGui.SeparatorText("Selection"u8);
@@ -190,7 +203,10 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Tab toggles element editing; 1/2/3 pick vertex, edge and face. Picking an element mode turns a shape into an editable mesh."u8);
         }
         if (brush.Shape != CsgBrushShape.Mesh)
+        {
             ShapeSettings(component, brush);
+            brushTool()?.GeneratorInspector(component);
+        }
         else
         {
             var mesh = brush.EditableMesh();
@@ -213,8 +229,17 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
             Int("Steps", "stepCount", brush.StepCount, 1, 128);
         if (shape is CsgBrushShape.Cone or CsgBrushShape.Arch or CsgBrushShape.Pipe or CsgBrushShape.Pillar)
             Int("Sides", "sides", brush.Sides, 3, 64);
-        if (shape is CsgBrushShape.Arch or CsgBrushShape.Pipe || shape == CsgBrushShape.CurvedStairs && !brush.Filled)
+        if (shape is CsgBrushShape.Arch or CsgBrushShape.Pipe or CsgBrushShape.Trim or CsgBrushShape.FloorPlan
+            || shape == CsgBrushShape.CurvedStairs && !brush.Filled)
             Float("Thickness", "thickness", brush.Thickness, .005f, .001f, 1000);
+        if (shape == CsgBrushShape.Trim && CsgGeneratorGeometry.Path(brush).Length >= 3)
+            Bool("Closed path", "closedPath", brush.ClosedPath);
+        if (shape == CsgBrushShape.Stairs)
+        {
+            Bool("Smooth collider", "slopeCollider", brush.SlopeCollider);
+            Float("Bend", "stairBend", brush.StairBend, .005f,
+                CsgGeneratorGeometry.StairBend(brush.Size, -1), CsgGeneratorGeometry.StairBend(brush.Size, 1));
+        }
         if (shape is CsgBrushShape.Arch or CsgBrushShape.CurvedStairs)
             Float("Angle", "angle", brush.Angle, 1, 10, shape == CsgBrushShape.Arch ? 180 : brush.Filled ? 350 : 1440);
         if (shape == CsgBrushShape.CurvedStairs)
@@ -236,7 +261,7 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
                 ImGui.EndCombo();
             }
         }
-        if (shape == CsgBrushShape.Pillar)
+        if (shape == CsgBrushShape.Pillar && brush.GeneratorProfile.Length == 0)
         {
             Float("Base height", "baseHeight", brush.BaseHeight, .01f, 0, 1000);
             Float("Capital height", "capitalHeight", brush.CapitalHeight, .01f, 0, 1000);
@@ -689,6 +714,9 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
                 break;
             case CsgBrushShape.Pillar:
                 brush.BaseHeight = brush.CapitalHeight = rise * .1f;
+                break;
+            case CsgBrushShape.FloorPlan or CsgBrushShape.Trim:
+                brush.Thickness = Math.Min(half.X, half.Z) * .2f;
                 break;
         }
         return brush;

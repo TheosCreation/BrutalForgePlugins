@@ -22,8 +22,8 @@ public enum CsgTextureSpace
 }
 
 /// <summary>
-/// The solid shape a CSG brush produces. Every shape except <see cref="Mesh"/> fills the box of <see cref="CsgBrush.Size"/>
-/// half extents (spheres and cylinders by radius), so it can be resized by its faces; see <see cref="CsgShapes"/>.
+/// The solid shape a CSG brush produces. <see cref="CsgBrush.Size"/> supplies half extents or radii for generated brushes.
+/// Paths and profiles can extend outside these dimensions. See <see cref="CsgShapes"/>.
 /// </summary>
 public enum CsgBrushShape
 {
@@ -43,7 +43,11 @@ public enum CsgBrushShape
     /// <summary>A gable, hip or shed roof (<see cref="CsgBrush.RoofStyle"/>) from the eaves at the bottom of the box to the ridge at its top.</summary>
     Roof,
     /// <summary>Stairs winding <see cref="CsgBrush.Angle"/> degrees around local +Y, from <see cref="CsgBrush.InnerRadius"/> out to the size.</summary>
-    CurvedStairs
+    CurvedStairs,
+    /// <summary>An open or closed sweep of a molding profile along a path.</summary>
+    Trim,
+    /// <summary>Walls swept around an editable closed footprint.</summary>
+    FloorPlan
 }
 
 /// <summary>The shape of a <see cref="CsgBrushShape.Roof"/> brush.</summary>
@@ -107,6 +111,21 @@ public sealed class CsgBrush : ComponentDocument
     /// <summary>Pillar: the shaft's width as a fraction of the base and capital (0.1-1).</summary>
     [JsonSerialization(Name = "shaftScale")]
     public float ShaftScale = .7f;
+    /// <summary>Normalized local points defining trim or floor plan paths.</summary>
+    [JsonSerialization(Name = "generatorPath")]
+    public float3[] GeneratorPath = [];
+    /// <summary>Normalized profile points for trim, pillar rings, or a roof cross-section from eave to eave.</summary>
+    [JsonSerialization(Name = "generatorProfile")]
+    public float3[] GeneratorProfile = [];
+    /// <summary>Closes a trim path into a loop.</summary>
+    [JsonSerialization(Name = "closedPath")]
+    public bool ClosedPath = false;
+    /// <summary>Sideways offset of the stair center at mid-run, as a fraction of the half run.</summary>
+    [JsonSerialization(Name = "stairBend")]
+    public float StairBend = 0;
+    /// <summary>Position and size of an optional perpendicular roof wing, in normalized ridge/span coordinates.</summary>
+    [JsonSerialization(Name = "roofWing")]
+    public float3 RoofWing = default;
     /// <summary>Editable mesh data for <see cref="CsgBrushShape.Mesh"/>, relative to <see cref="Center"/>. See <see cref="CsgEditableMesh.Encode"/>.</summary>
     [JsonSerialization(Name = "mesh")]
     public string Mesh = "";
@@ -152,6 +171,7 @@ public sealed class CsgBrush : ComponentDocument
 
     /// <summary>
     /// The smooth slope in world space, or none when <see cref="SlopeCollider"/> is off or the brush does not rise.
+    /// Curved stairs follow the tread cross sections with joined ramp segments.
     /// A wedge from the bottom front edge of the first step up to the top back edge of the last step, across the full width,
     /// reaching <see cref="SlopeExtension"/> further at both ends (a flat landing at the top, the slope continued under
     /// the ground at the bottom). The rise direction comes from a plane fitted to the treads, so any brush orientation and
@@ -161,6 +181,8 @@ public sealed class CsgBrush : ComponentDocument
     {
         if (!SlopeCollider)
             return [];
+        if (Shape is CsgBrushShape.Stairs or CsgBrushShape.CurvedStairs)
+            return CsgStairPath.Slope(this, world);
         var solid = Solid(world);
         var points = solid.Polygons.SelectMany(polygon => polygon.Vertices).ToArray();
         if (points.Length < 4)
@@ -224,7 +246,6 @@ public sealed class CsgBrush : ComponentDocument
         {
             CsgBrushShape.Sphere => CsgBrushes.Sphere(new float3(0), Size.X),
             CsgBrushShape.Cylinder => CsgBrushes.Cylinder(new float3(0, -Size.Y, 0), new float3(0, Size.Y, 0), Size.X),
-            CsgBrushShape.Stairs => StairSolid(Size, StepCount),
             CsgBrushShape.Box => CsgBrushes.Box(new float3(0), Size),
             // Mesh brushes and generated shapes (CsgShapes) build from their editable mesh.
             _ => null
@@ -245,24 +266,9 @@ public sealed class CsgBrush : ComponentDocument
     public CsgEditableMesh EditableMesh() => Shape switch
     {
         CsgBrushShape.Mesh => CsgEditableMesh.Parse(Mesh) ?? CsgEditableMesh.FromShape(CsgBrushShape.Box, Size),
-        CsgBrushShape.Box or CsgBrushShape.Sphere or CsgBrushShape.Cylinder or CsgBrushShape.Stairs => CsgEditableMesh.FromShape(Shape, Size, StepCount),
+        CsgBrushShape.Box or CsgBrushShape.Sphere or CsgBrushShape.Cylinder => CsgEditableMesh.FromShape(Shape, Size, StepCount),
         _ => CsgShapes.Build(this)
     };
-
-    private static CsgSolid StairSolid(float3 size, int requestedSteps)
-    {
-        var steps = Math.Clamp(requestedSteps, 1, 128);
-        var depth = size.Z * 2 / steps;
-        CsgSolid? result = null;
-        for (var step = 0; step < steps; step++)
-        {
-            var height = size.Y * 2 * (step + 1) / steps;
-            var center = new float3(0, -size.Y + height * .5f, -size.Z + depth * (step + .5f));
-            var box = CsgBrushes.Box(center, new float3(size.X, height * .5f, depth * .5f));
-            result = result == null ? box : result.Union(box);
-        }
-        return result!;
-    }
 
     /// <summary>Combines brushes in declaration order into one solid, or null when there are none.</summary>
     /// <param name="surfaceOwners">Optional per-brush owner IDs (1-based, 0 = untagged). Result polygons then carry

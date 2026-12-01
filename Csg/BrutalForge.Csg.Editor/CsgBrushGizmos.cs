@@ -106,6 +106,7 @@ public sealed class CsgEditorTool : IEditorSceneTool
     private readonly EditorSceneToolContext context;
     private readonly CsgMeshEditor mesh;
     private readonly CsgEdgeSnap edgeSnap;
+    private readonly CsgGeneratorHandles generator;
     /// <summary>The material browser this editor shares with the CSG menus (see "TrenchBroom parity" in Plugins/Csg/README.md).</summary>
     public CsgMaterialBrowser Materials { get; }
     public CsgEditorTool(EditorSceneToolContext context, CsgMaterialBrowser? materials = null)
@@ -113,14 +114,15 @@ public sealed class CsgEditorTool : IEditorSceneTool
         this.context=context;
         mesh=new(context);
         edgeSnap=new(context);
+        generator=new(context);
         Materials=materials ?? new();
         Materials.Attach(context);
         Materials.SelectedFaces=SelectedFaces;
     }
     internal CsgMeshEditor MeshEditor => mesh;
-    public void Reset() { csgGizmoOwnerId=null; csgGizmoIndex=-1; csgGizmoStart=null; csgGizmoDragging=false; mesh.Reset(); edgeSnap.Reset(); }
+    public void Reset() { csgGizmoOwnerId=null; csgGizmoIndex=-1; csgGizmoStart=null; csgGizmoPreview=null; csgGizmoDragging=false; mesh.Reset(); edgeSnap.Reset(); generator.Reset(); }
     public bool Supports(AssetNode component) => CsgBrushGizmos.Supported(component);
-    public bool CapturesMouse() => edgeSnap.CapturesMouse || mesh.CapturesMouse || Materials.CapturesMouse;
+    public bool CapturesMouse() => edgeSnap.CapturesMouse || mesh.CapturesMouse || Materials.CapturesMouse || generator.CapturesMouse;
     /// <summary>Element modes use 1/2/3 for vertex, edge and face; otherwise the number keys set the grid size.</summary>
     public bool UsesNumberKeys() => mesh.Mode!=CsgSelectMode.Object;
     public void DrawScene(float4x4 view,float4x4 projection,float2 origin,float2 size)
@@ -136,6 +138,7 @@ public sealed class CsgEditorTool : IEditorSceneTool
         if (context.Playing() || context.Selection() is not [var entity] || !CsgEdgeSnap.CanStart(entity))
             return "Select one active additive CSG object to move.";
         Materials.Paint=false;
+        generator.Reset();
         mesh.SetMode(CsgSelectMode.Object);
         edgeSnap.Start(entity);
         return null;
@@ -170,15 +173,18 @@ public sealed class CsgEditorTool : IEditorSceneTool
     private int csgGizmoIndex=-1;
     private bool csgGizmoDragging;
     private CsgBrushValues? csgGizmoStart;
+    private CsgBrushValues? csgGizmoPreview;
     private float csgExtendDistance=1;
     private bool csgExtrude;
 
     public void Inspector(AssetNode component)
     {
         var owner=component.Ancestors("entity").First();
+        GeneratorInspector(component);
         MeshInspector(owner,component);
         if (ImGui.Button("Edit Brush Faces (T)"u8))
         {
+            generator.Reset();
             csgGizmoOwnerId=(string?)owner.Property("id");
             csgGizmoIndex=owner.Children("component").Where(CsgBrushGizmos.Supported).TakeWhile(c=>!ReferenceEquals(c,component)).Count();
             csgGizmoStart=null;
@@ -234,6 +240,17 @@ public sealed class CsgEditorTool : IEditorSceneTool
             }
         }
         ImGui.EndDisabled();
+    }
+
+    internal void GeneratorInspector(AssetNode component)
+    {
+        generator.Inspector(component);
+        if (!generator.Active(component)) return;
+        var owner = component.Ancestors("entity").First();
+        csgGizmoOwnerId = (string?)owner.Property("id");
+        csgGizmoIndex = owner.Children("component").Where(CsgBrushGizmos.Supported).TakeWhile(c => c != component).Count();
+        context.ClearBoundsSelection();
+        mesh.SetMode(CsgSelectMode.Object);
     }
     private float3 selectionCenter;
     private bool selectionCenterActive;
@@ -379,6 +396,7 @@ public sealed class CsgEditorTool : IEditorSceneTool
         if (edgeSnap.Active) return true;
         var component=ActiveCsgBrush(owner);
         if (component==null || context.Playing()) return false;
+        if (generator.Draw(owner,component,view,projection,origin,size)) return true;
         mesh.Shortcuts(owner,component,origin,size);
         if (mesh.Draw(owner,component,reflect,view,projection,origin,size)) return true;
         if (transformTool!=1024) return false;
@@ -394,62 +412,79 @@ public sealed class CsgEditorTool : IEditorSceneTool
         if (SceneGizmo.bf_gizmo_using()) csgGizmoDragging=true;
         if (changed && float4x4.Invert(world,out var inverse))
         {
-            var resized=CsgBrushGizmos.Resize(current,model*inverse);
-            Change(()=>CsgBrushGizmos.Write(component,resized),true);
-            context.RefreshViewport();
+            csgGizmoPreview=CsgBrushGizmos.Resize(current,model*inverse);
         }
         if (csgGizmoDragging && !SceneGizmo.bf_gizmo_using())
         {
-            csgGizmoDragging=false; csgGizmoStart=null; context.EndGesture();
+            if (csgGizmoPreview is { } resized && resized!=current)
+                Change(()=>CsgBrushGizmos.Write(component,resized));
+            csgGizmoDragging=false; csgGizmoStart=null; csgGizmoPreview=null;
         }
         return true;
     }
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AssetNode,Tuple<string,BrutalForge.Runtime.Physics.CollisionHull[]>> slopeCache=new();
+    private sealed class SlopeOutline
+    {
+        private bool dirty = true;
+        private float4x4 world;
+        public readonly List<(float3 A, float3 B, float3 C)> Faces = [];
+        public readonly List<(float3 A, float3 B)> Edges = [];
+
+        public SlopeOutline(AssetNode component) => component.Changed += (_, _) => dirty = true;
+
+        public void Update(AssetNode component, float4x4 placement)
+        {
+            if (!dirty && world == placement) return;
+            dirty = false;
+            world = placement;
+            Faces.Clear();
+            Edges.Clear();
+            var brush = CsgMeshEditor.Load(component);
+            if (!brush.SlopeCollider) return;
+            BrutalForge.Runtime.Physics.CollisionHull[] hulls;
+            try { hulls = brush.SlopeHulls(world); } catch { return; }
+            foreach (var hull in hulls)
+            {
+                var normals = new List<float3>();
+                foreach (var (a, b, c) in hull.Triangles())
+                {
+                    var normal = float3.Cross(b - a, c - a);
+                    normals.Add(normal.LengthSquared() > 1e-12f ? float3.Normalize(normal) : float3.Zero);
+                    if (normals[^1].Y > .1f) Faces.Add((a, b, c));
+                }
+                var edges = new Dictionary<(int, int), List<int>>();
+                for (var t = 0; t * 3 + 2 < hull.Indices.Length; t++)
+                    for (var e = 0; e < 3; e++)
+                    {
+                        var i = hull.Indices[t * 3 + e];
+                        var j = hull.Indices[t * 3 + (e + 1) % 3];
+                        var key = i < j ? (i, j) : (j, i);
+                        if (!edges.TryGetValue(key, out var faces)) edges[key] = faces = [];
+                        faces.Add(t);
+                    }
+                foreach (var (edge, faces) in edges)
+                {
+                    // Skip triangulation diagonals between coplanar faces.
+                    if (faces.Count == 2 && float3.Dot(normals[faces[0]], normals[faces[1]]) > .999f) continue;
+                    Edges.Add((hull.Vertices[edge.Item1], hull.Vertices[edge.Item2]));
+                }
+            }
+        }
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AssetNode,SlopeOutline> slopeCache=new();
     /// <summary>Yellow fill and outline of the brush's smooth slope collider, so it is clear the brush has one.</summary>
     private static void DrawSlope(AssetNode component,float4x4 world,float4x4 viewProjection,float2 origin,float2 size)
     {
-        var brush=CsgMeshEditor.Load(component);
-        if (!brush.SlopeCollider) return;
-        // CoACD is too slow to run every frame; rebuild only when the brush or its placement changes.
-        var signature=component.ToJson()+world;
-        if (!slopeCache.TryGetValue(component,out var cached) || cached.Item1!=signature)
-        {
-            BrutalForge.Runtime.Physics.CollisionHull[] hulls;
-            try { hulls=brush.SlopeHulls(world); } catch { hulls=[]; }
-            cached=Tuple.Create(signature,hulls);
-            slopeCache.AddOrUpdate(component,cached);
-        }
+        var outline=slopeCache.GetValue(component,node=>new SlopeOutline(node));
+        outline.Update(component,world);
+        if (outline.Faces.Count==0 && outline.Edges.Count==0) return;
         var draw=ImGui.GetWindowDrawList();
         draw.PushClipRect(origin,origin+size,true);
         var fill=new ImColor8(255,215,0,60);
         var line=new ImColor8(255,215,0);
-        foreach (var hull in cached.Item2)
-        {
-            var normals=new List<float3>();
-            foreach (var (a,b,c) in hull.Triangles())
-            {
-                var normal=float3.Cross(b-a,c-a);
-                normals.Add(normal.LengthSquared()>1e-12f ? float3.Normalize(normal) : float3.Zero);
-                // Fill only the walkable top so the slope reads as a ramp, not a block.
-                if (normals[^1].Y>.1f && Project(a,out var sa) && Project(b,out var sb) && Project(c,out var sc))
-                    draw.AddTriangleFilled(sa,sb,sc,fill);
-            }
-            // Outline hull edges, skipping diagonals between coplanar triangles.
-            var edges=new Dictionary<(int,int),List<int>>();
-            for (var t=0;t*3+2<hull.Indices.Length;t++)
-                for (var e=0;e<3;e++)
-                {
-                    var i=hull.Indices[t*3+e]; var j=hull.Indices[t*3+(e+1)%3];
-                    var key=i<j ? (i,j) : (j,i);
-                    if (!edges.TryGetValue(key,out var faces)) edges[key]=faces=[];
-                    faces.Add(t);
-                }
-            foreach (var (edge,faces) in edges)
-            {
-                if (faces.Count==2 && float3.Dot(normals[faces[0]],normals[faces[1]])>.999f) continue;
-                if (Project(hull.Vertices[edge.Item1],out var a) && Project(hull.Vertices[edge.Item2],out var b)) draw.AddLine(a,b,line,2);
-            }
-        }
+        foreach (var (a,b,c) in outline.Faces)
+            if (Project(a,out var sa) && Project(b,out var sb) && Project(c,out var sc)) draw.AddTriangleFilled(sa,sb,sc,fill);
+        foreach (var (a,b) in outline.Edges)
+            if (Project(a,out var sa) && Project(b,out var sb)) draw.AddLine(sa,sb,line,2);
         draw.PopClipRect();
         bool Project(float3 point,out float2 screen)
         {
@@ -469,10 +504,11 @@ public sealed class CsgEditorTool : IEditorSceneTool
         if (CsgMeshEditor.IsMesh(component))
         {
             var brush=CsgMeshEditor.Load(component);
-            CsgMeshEditor.DrawWire(brush.EditableMesh(),float4x4.CreateTranslation(brush.Center)*matrix,origin,size,color);
+            var preview=csgGizmoPreview is { } draft ? CsgEditableMesh.Parse(draft.Mesh) : null;
+            CsgMeshEditor.DrawWire(preview ?? brush.EditableMesh(),float4x4.CreateTranslation(brush.Center)*matrix,origin,size,color);
             return;
         }
-        var bounds=CsgBrushGizmos.Bounds(CsgBrushGizmos.Read(component));
+        var bounds=CsgBrushGizmos.Bounds(csgGizmoPreview ?? CsgBrushGizmos.Read(component));
         var draw=ImGui.GetWindowDrawList();
         draw.PushClipRect(origin,origin+size,true);
         for (var i=0;i<8;i++) for (var axis=0;axis<3;axis++)

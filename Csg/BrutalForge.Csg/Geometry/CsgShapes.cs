@@ -21,8 +21,10 @@ public static class CsgShapes
             CsgBrushShape.Cone => Cone(size, sides),
             CsgBrushShape.Arch => Arch(size, sides, brush.Thickness, brush.Angle),
             CsgBrushShape.Pipe => Pipe(size, sides, brush.Thickness),
-            CsgBrushShape.Pillar => Pillar(size, sides, brush.BaseHeight, brush.CapitalHeight, brush.ShaftScale),
-            CsgBrushShape.Roof => Roof(size, brush.RoofStyle),
+            CsgBrushShape.Pillar => Lathe(CsgGeneratorGeometry.PillarProfile(brush, size).Select(p => (p.X, p.Y)).ToArray(), size, sides),
+            CsgBrushShape.Roof => CsgGeneratorGeometry.Roof(brush, size),
+            CsgBrushShape.Trim or CsgBrushShape.FloorPlan => CsgGeneratorGeometry.Sweep(brush, size),
+            CsgBrushShape.Stairs when Math.Abs(CsgStairPath.Bend(size, brush.StairBend)) >= 1e-4f => new CsgStairPath(brush, size).Mesh(),
             CsgBrushShape.CurvedStairs => CurvedStairs(size, brush.StepCount, brush.InnerRadius, brush.Angle, brush.Clockwise, brush.Filled, brush.Thickness),
             _ => CsgEditableMesh.FromShape(brush.Shape == CsgBrushShape.Mesh ? CsgBrushShape.Box : brush.Shape, size, brush.StepCount)
         };
@@ -147,22 +149,20 @@ public static class CsgShapes
     public static CsgEditableMesh CurvedStairs(float3 size, int stepCount, float innerRadius, float angle, bool clockwise, bool filled, float thickness)
     {
         var steps = Math.Clamp(stepCount, 1, 256);
-        var turn = Math.Clamp(Finite(angle, 180), 10, filled ? 350 : 1440) * MathF.PI / 180;
-        var inner = Math.Clamp(Finite(innerRadius, .5f) / Math.Max(size.X, 1e-4f), .02f, .95f);
-        // With x = cos and z = sin, a growing angle turns clockwise seen from above.
-        var direction = clockwise ? 1 : -1;
+        var path = new CsgStairPath(new CsgBrush
+        {
+            Shape = CsgBrushShape.CurvedStairs, StepCount = steps, InnerRadius = innerRadius, Angle = angle,
+            Clockwise = clockwise, Filled = filled
+        }, size);
         var rise = size.Y * 2 / steps;
-        float Theta(int j) => -MathF.PI / 2 + direction * turn * j / steps;
         float Top(int k) => -size.Y + rise * (k + 1);
         var mesh = new CsgEditableMesh([], []);
         var lookup = new Dictionary<(int Side, int Boundary, float Y), int>();
         int V(int side, int boundary, float y)
         {
             if (lookup.TryGetValue((side, boundary, y), out var index)) return index;
-            var radius = side == 0 ? inner : 1;
-            var theta = Theta(boundary);
             lookup[(side, boundary, y)] = index = mesh.Vertices.Count;
-            mesh.Vertices.Add(new(MathF.Cos(theta) * radius * size.X, y, MathF.Sin(theta) * radius * size.Z));
+            mesh.Vertices.Add(path.Point(side, boundary, y));
             return index;
         }
         // Faces are wound in (step, height, radius) parameter space as a union of boxes; Finish turns them outward.
@@ -200,9 +200,7 @@ public static class CsgShapes
             var under = top - depth;
             int B(int side, int boundary, bool high)
             {
-                var theta = Theta(boundary);
-                var radius = side == 0 ? inner : 1;
-                mesh.Vertices.Add(new(MathF.Cos(theta) * radius * size.X, high ? top : under, MathF.Sin(theta) * radius * size.Z));
+                mesh.Vertices.Add(path.Point(side, boundary, high ? top : under));
                 return mesh.Vertices.Count - 1;
             }
             int i0b = B(0, k, false), i1b = B(1, k, false), i0t = B(0, k, true), i1t = B(1, k, true);

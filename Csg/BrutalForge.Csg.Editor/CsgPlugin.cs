@@ -25,6 +25,13 @@ public sealed class CsgPlugin : IEditorPlugin
         context.RegisterMenu("CSG / Union Selected", () => Report(csgTool?.UnionSelectedBrushes()));
         context.RegisterMenu("CSG / Material Browser", () => materials.Open = true);
         context.RegisterSceneTool?.Invoke(tool => new RoadTool(tool));
+        context.RegisterSceneTool?.Invoke(tool => new PrefabArrayTool(tool));
+        context.RegisterMenu("CSG / Prefab Array", () => context.Change(() =>
+        {
+            var entity = context.Scene().CreateEntity("Prefab Array");
+            entity.Add(BuiltinComponents.Create(new PrefabArray()));
+            context.Select(entity);
+        }));
         context.RegisterMenu("CSG / Road", () => context.Change(() =>
         {
             var entity = context.Scene().CreateEntity("Road");
@@ -34,6 +41,11 @@ public sealed class CsgPlugin : IEditorPlugin
         context.RegisterMenu("CSG / Box", () => context.Change(() => Add(context, CsgBrushShape.Box, materials.Current)));
         context.RegisterMenu("CSG / Sphere", () => context.Change(() => Add(context, CsgBrushShape.Sphere, materials.Current)));
         context.RegisterMenu("CSG / Cylinder", () => context.Change(() => Add(context, CsgBrushShape.Cylinder, materials.Current)));
+        context.RegisterMenu("CSG / Stairs", () => context.Change(() => Add(context, CsgBrushShape.Stairs, materials.Current)));
+        context.RegisterMenu("CSG / Pillar", () => context.Change(() => Add(context, CsgBrushShape.Pillar, materials.Current)));
+        context.RegisterMenu("CSG / Roof", () => context.Change(() => Add(context, CsgBrushShape.Roof, materials.Current)));
+        context.RegisterMenu("CSG / Trim", () => context.Change(() => Add(context, CsgBrushShape.Trim, materials.Current)));
+        context.RegisterMenu("CSG / Floor Plan", () => context.Change(() => Add(context, CsgBrushShape.FloorPlan, materials.Current)));
         context.RegisterMenu("CSG / Editable Mesh", () => context.Change(() =>
         {
             var entity = context.Scene().CreateEntity("Mesh Brush");
@@ -54,7 +66,16 @@ public sealed class CsgPlugin : IEditorPlugin
     private static void Add(EditorPluginContext context, CsgBrushShape shape, string material)
     {
         var entity = context.Scene().CreateEntity(shape + " Brush");
-        entity.Add(WithMaterial(BuiltinComponents.Create(new CsgBrush { Shape = shape }), material));
+        var size = shape switch
+        {
+            CsgBrushShape.Stairs => new Brutal.Numerics.float3(1, 1, 2),
+            CsgBrushShape.Pillar => new Brutal.Numerics.float3(.5f, 1.5f, .5f),
+            CsgBrushShape.Roof => new Brutal.Numerics.float3(3, 1, 2),
+            CsgBrushShape.Trim => new Brutal.Numerics.float3(2, .15f, 2),
+            CsgBrushShape.FloorPlan => new Brutal.Numerics.float3(3, 1.5f, 3),
+            _ => new Brutal.Numerics.float3(1)
+        };
+        entity.Add(WithMaterial(BuiltinComponents.Create(new CsgBrush { Shape = shape, Size = size }), material));
         context.Select(entity);
     }
 

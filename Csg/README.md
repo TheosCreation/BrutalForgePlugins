@@ -73,10 +73,19 @@ every CSG option, in the standalone and the in-game Workshop editor alike:
   (one object) and Combine (several).
 - **Material**: the current material, the browser and face painting.
 
-Shapes (`Geometry/CsgShapes.cs`, after the ProBuilder Tools generators) each fill the brush's size box, so the face handles
-resize them: Box, Wedge (ramp), Cylinder, Cone (4 sides make a pyramid), Sphere, Pipe, Stairs, Curved Stairs (inner radius,
-turn angle, clockwise; filled up to 350 degrees, or floating steps past a full turn), Arch (band thickness and sweep),
-Pillar (base and capital heights, shaft width; 4 sides make it square) and Roof (gable, hip or shed).
+Select a generator and choose **Edit Shape in Scene** in CSG Tools or its component inspector. Click a point and use the
+move gizmo. The wireframe follows the drag, and releasing commits one undoable edit. Escape cancels the drag.
+
+- **Stairs** start straight. Move the bend point sideways to curve them. **Smooth collider** follows the treads around the turn.
+  Existing Curved Stairs brushes keep their spiral settings.
+- **Pillar** has editable cross-sections through its base, shaft and capital. Insert rings to add details, or reset the profile
+  to edit the original base height, shaft width and capital height again.
+- **Trim** sweeps an editable molding profile along an open or closed path. Move the path and profile points independently.
+- **Floor Plan** generates walls around a closed footprint. Move or insert wall corners, then set thickness and height.
+- **Roof** has gable, hip and shed styles. Move the eaves and profile, or add a perpendicular wing with an adjustable
+  width and reach to form a valley.
+- **Prefab Array** distributes linked prefab instances along a polyline. Assign a prefab, then set spacing and edit the
+  path in the scene view. The generated instances save as child objects.
 
 ### Status
 

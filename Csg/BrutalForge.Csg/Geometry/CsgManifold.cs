@@ -81,6 +81,9 @@ internal static class CsgManifold
             CsgBrushShape.Cylinder => Manifold.Cylinder(size.Y * 2, size.X, size.X, 48, true),
             _ => Manifold.Cube(size.X * 2, size.Y * 2, size.Z * 2, true)
         };
+        // Manifold cylinders are Z-up. Brush dimensions, editing and managed CSG use Y-up.
+        if (shape == CsgBrushShape.Cylinder)
+            world = new float4x4(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1) * world;
         if (world == float4x4.Identity)
             return manifold;
         var transformed = manifold.Transform(
@@ -104,6 +107,32 @@ internal static class CsgManifold
         {
             if (Environment.GetEnvironmentVariable("CSG_DEBUG") != null) Console.WriteLine(error);
             return false;
+        }
+    }
+
+    internal static CsgEditableMesh? UnionMesh(CsgEditableMesh first, CsgEditableMesh second)
+    {
+        if (!Available) return null;
+        try
+        {
+            using var a = Build(first, float4x4.Identity);
+            using var b = Build(second, float4x4.Identity);
+            using var joined = Manifold.Union(a, b);
+            if (joined.IsEmpty) return null;
+            using var data = joined.MeshGL;
+            var positions = data.VerticesProperties!;
+            var stride = data.PropertiesNumber;
+            var indices = data.TriangleVertices!;
+            var mesh = new CsgEditableMesh([], []);
+            for (var i = 0; i < positions.Length; i += stride)
+                mesh.Vertices.Add(Point(positions, i));
+            for (var i = 0; i < indices.Length; i += 3)
+                mesh.Faces.Add([(int)indices[i], (int)indices[i + 1], (int)indices[i + 2]]);
+            return mesh;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 

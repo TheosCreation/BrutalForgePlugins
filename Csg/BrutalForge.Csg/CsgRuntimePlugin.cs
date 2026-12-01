@@ -16,6 +16,7 @@ public sealed class CsgRuntimePlugin : IEnginePlugin
         BuiltinComponents.Register<CsgBrush>("Engine.CsgBrush");
         SceneGeometryExtensions.Register(new CsgGeometryProvider());
         BuiltinComponents.Register<Road>(Road.TypeId);
+        BuiltinComponents.Register<PrefabArray>("Engine.PrefabArray");
         SceneGeometryExtensions.Register(new RoadGeometryProvider());
     }
 }
@@ -60,23 +61,41 @@ public sealed class CsgGeometryProvider : ISceneGeometryProvider
                 foreach (var triangle in combined.Triangulate()) yield return new(triangle.A, triangle.B, triangle.C, material);
         }
     }
+    private sealed class PickingCache
+    {
+        public Func<AssetNode, IEnumerable<SceneTriangle>>? Pick;
+        public PickingCache(AssetNode root) => root.Changed += (_, _) => Pick = null;
+    }
+    private static readonly ConditionalWeakTable<AssetNode, PickingCache> picking = new();
     public Func<AssetNode,IEnumerable<SceneTriangle>> PreparePicking(AssetNode scene)
     {
+        var cache = picking.GetValue(scene, root => new PickingCache(root));
+        if (cache.Pick is { } existing) return existing;
         var brushes = scene.DescendantsAndSelf("entity")
             .Where(e => e.AncestorsAndSelf("entity").All(a => (bool?)a.Property("active") != false && (bool?)a.Property("activeInHierarchy") != false))
             .SelectMany(e => e.Children("component").Where(c => Supports(c) && (bool?)c.Property("enabled") != false)
                 .Select(c => (Entity:e,Brush:(CsgBrush)ComponentDocument.Load(typeof(CsgBrush),c,allowMissingAssetReferences:true)))).ToArray();
-        return Pick;
+        var additions = brushes.Where(b => b.Brush.Operation == CsgOperation.Add).ToLookup(b => b.Entity);
+        var modifiers = brushes.Where(b => b.Brush.Operation != CsgOperation.Add)
+            .Select(b => (b.Entity, b.Brush, World: CsgSceneSolid.BrushWorld(b.Entity))).ToArray();
+        var triangles = new Dictionary<AssetNode, SceneTriangle[]>();
+        return cache.Pick = Pick;
+
         IEnumerable<SceneTriangle> Pick(AssetNode entity)
         {
-            foreach (var entry in brushes.Where(b => b.Entity == entity && b.Brush.Operation == CsgOperation.Add))
+            if (!additions.Contains(entity)) return [];
+            if (triangles.TryGetValue(entity, out var found)) return found;
+            var result = new List<SceneTriangle>();
+            var world = CsgSceneSolid.BrushWorld(entity);
+            var cutters = modifiers
+                .Where(b => b.Brush.Operation != CsgOperation.Subtract || !entity.Ancestors("entity").Contains(b.Entity))
+                .Select(b => (b.Brush, b.World)).ToArray();
+            foreach (var entry in additions[entity])
             {
-                var selected = new[] { (entry.Brush,CsgSceneSolid.BrushWorld(entity)) }.Concat(brushes
-                    .Where(b => b.Brush.Operation != CsgOperation.Add && (b.Brush.Operation != CsgOperation.Subtract || !entity.Ancestors("entity").Contains(b.Entity)))
-                    .Select(b => (b.Brush,CsgSceneSolid.BrushWorld(b.Entity))));
-                if (CsgBrush.Combine(selected) is { } solid)
-                    foreach (var t in solid.Triangulate()) yield return new(t.A,t.B,t.C,t.Normal);
+                if (CsgBrush.Combine(new[] { (entry.Brush, world) }.Concat(cutters)) is { } solid)
+                    result.AddRange(solid.Triangulate().Select(t => new SceneTriangle(t.A, t.B, t.C, t.Normal)));
             }
+            return triangles[entity] = [.. result];
         }
     }
     public (float3 Min,float3 Max)? Bounds(AssetNode component)
