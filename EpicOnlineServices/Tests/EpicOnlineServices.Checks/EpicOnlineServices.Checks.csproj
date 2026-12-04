@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../BrutalForge.EpicOnlineServices.Editor/BrutalForge.EpicOnlineServices.Editor.csproj" /></ItemGroup>
+</Project>

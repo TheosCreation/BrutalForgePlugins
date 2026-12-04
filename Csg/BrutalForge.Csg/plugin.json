@@ -10,5 +10,5 @@
   "entryAssembly": "BrutalForge.Csg.dll",
   "entryType": "BrutalForge.Csg.CsgRuntimePlugin",
   "editorAssembly": "BrutalForge.Csg.Editor.dll",
-  "platforms": ["win-x64", "linux-x64"]
+  "platforms": ["win-x64", "linux-x64", "android-arm64", "android-x64"]
 }

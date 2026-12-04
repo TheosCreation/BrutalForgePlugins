@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../BrutalForge.GooglePlayGames/BrutalForge.GooglePlayGames.csproj" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Editor.Contracts/BrutalForge.Editor.Contracts.csproj" />
+  </ItemGroup>
+</Project>

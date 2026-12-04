@@ -1,0 +1,21 @@
+{
+  "id": "brutalforge.googleplaygames",
+  "version": "1.0.0",
+  "name": "Google Play Games",
+  "description": "Google Play Games Services on Android: automatic sign-in, achievements and leaderboards. Configure the Application ID and the Play Games IDs in Player Settings. Android builds add the Play Games SDK.",
+  "author": "BrutalForge",
+  "license": "MIT; Google Play services terms apply to the Play Games SDK",
+  "website": "https://developer.android.com/games/pgs/overview",
+  "apiVersion": 1,
+  "category": "Platform",
+  "entryAssembly": "BrutalForge.GooglePlayGames.Android.dll",
+  "entryType": "BrutalForge.GooglePlayGames.Android.GooglePlayGamesPlugin",
+  "editorAssembly": "BrutalForge.GooglePlayGames.Editor.dll",
+  "projectSettings": [
+    "googleplaygames.json"
+  ],
+  "platforms": [
+    "android-arm64",
+    "android-x64"
+  ]
+}

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Google Play Games on Android: the plugin entry point and the Play Games SDK calls. It needs the .NET Android workload
+    (Android build support), so desktop builds and editors skip it. tools/Build-Android.ps1 compiles it into a game's APK
+    through android/GooglePlayGames.targets, which references this assembly and the Play Games SDK package.
+    Keep PlayGamesPackageVersion in sync with that file.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <PlayGamesPackageVersion>122.1.0.1</PlayGamesPackageVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Xamarin.GooglePlayServices.Games.V2" Version="$(PlayGamesPackageVersion)" />
+    <ProjectReference Include="../BrutalForge.GooglePlayGames/BrutalForge.GooglePlayGames.csproj" Private="false" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Android/BrutalForge.Android.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="android/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

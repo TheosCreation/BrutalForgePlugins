@@ -22,11 +22,12 @@ must be named `Plugins` and sit directly inside the engine checkout.
 | [Audio.Fmod](Audio.Fmod) | `brutalforge.audio.fmod` | 1.1.0 | Optional FMOD Core audio backend. Add your FMOD runtime from your SDK after installation; the package does not contain it. |
 | [Audio.SteamAudio](Audio.SteamAudio) | `brutalforge.audio.steamaudio` | 1.1.0 | Steam Audio acoustics for FMOD/OpenAL: HRTF, acoustic geometry, probe baking, occlusion, transmission and baked reverb. |
 | [Csg](Csg) | `brutalforge.csg` | 1.0.0 | CSG brushes with boolean operations, editor-time baking and TrenchBroom-style editing. |
+| [EpicOnlineServices](EpicOnlineServices) | `brutalforge.epiconlineservices` | 1.0.0 | Epic Games Store sign-in, overlay, achievements, stats, leaderboards, cloud saves and Build Patch Tool uploads. Supply `EOSSDK-Win64-Shipping.dll` for runtime support. |
 | [Networking](Networking) | `brutalforge.networking` | 1.0.0 | Multiplayer: transport and lobby contracts, typed server events, local tunnels and the editor's two-player Play modes. Needs a transport such as RakNet. |
 | [Networking.RakNet](Networking.RakNet) | `brutalforge.networking.raknet` | 1.0.0 | Reliable ordered UDP transport through BRUTAL RakNet. |
 | [Networking.Relay](Networking.Relay) | `brutalforge.networking.relay` | 1.0.0 | Short room codes and outbound UDP tunnels for RakNet clients, plus the self-hosted `BrutalForge.LobbyRelay` service. |
 | [Physics.Box3D](Physics.Box3D) | `brutalforge.physics.box3d` | 1.0.0 | Optional Box3D 3D physics backend, with Windows x64 and Linux x64 native runtimes. |
-| [Steamworks](Steamworks) | `brutalforge.steamworks` | 1.3.0 | Steam identity, overlay, achievements, leaderboards, lobbies, networking and SteamPipe publishing. Supply `steam_api64.dll` for runtime support. |
+| [Steamworks](Steamworks) | `brutalforge.steamworks` | 1.3.1 | Steam identity, overlay, achievements, leaderboards, lobbies, networking and SteamPipe publishing. Supply `steam_api64.dll` for runtime support. |
 | [Terrain](Terrain) | `brutalforge.terrain` | 1.0.0 | Low-poly sculptable heightfield terrain with vertex colour painting and static collision. |
 | [Voice.Opus](Voice.Opus) | `brutalforge.voice.opus` | 1.0.0 | Push-to-talk microphone capture and positional Opus voice playback. |
 

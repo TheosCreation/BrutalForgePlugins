@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Imported by a game's generated Android head project (tools/Build-Android.ps1) from the installed plugin's android folder.
+    The head references the plugin's Android assembly, so the player loads it (and the Play Games SDK's Java code ships in
+    the APK). Keep the package version in sync with BrutalForge.GooglePlayGames.Android.csproj.
+  -->
+  <ItemGroup>
+    <Reference Include="BrutalForge.GooglePlayGames.Android">
+      <HintPath>$(MSBuildThisFileDirectory)../BrutalForge.GooglePlayGames.Android.dll</HintPath>
+    </Reference>
+    <PackageReference Include="Xamarin.GooglePlayServices.Games.V2" Version="122.1.0.1" />
+  </ItemGroup>
+</Project>

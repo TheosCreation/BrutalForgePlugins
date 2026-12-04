@@ -1,0 +1,24 @@
+{
+  "id": "brutalforge.epiconlineservices",
+  "version": "1.0.0",
+  "name": "Epic Online Services",
+  "description": "Epic Games Store sign-in, overlay, achievements, stats, leaderboards and cloud saves, plus Build Patch Tool uploads from the editor. Configure it in Player Settings. Supply EOSSDK-Win64-Shipping.dll from the EOS SDK for runtime support.",
+  "author": "BrutalForge",
+  "license": "MIT; EOS SDK license terms apply to the supplied native runtime",
+  "website": "https://dev.epicgames.com/docs/epic-online-services",
+  "apiVersion": 1,
+  "category": "Platform",
+  "entryAssembly": "BrutalForge.EpicOnlineServices.dll",
+  "entryType": "BrutalForge.EpicOnlineServices.EpicPlugin",
+  "editorAssembly": "BrutalForge.EpicOnlineServices.Editor.dll",
+  "runtimeFile": "EOSSDK-Win64-Shipping.dll",
+  "projectSettings": [
+    "epic.json"
+  ],
+  "platforms": [
+    "win-x64"
+  ],
+  "runtimeFiles": {
+    "win-x64": "EOSSDK-Win64-Shipping.dll"
+  }
+}

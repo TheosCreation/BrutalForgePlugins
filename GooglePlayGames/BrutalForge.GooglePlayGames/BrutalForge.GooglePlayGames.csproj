@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Platform-neutral Google Play Games API: settings, the client interface games call, and the Play Games ID mapping.
+    Games reference this project on every platform. The Android implementation (BrutalForge.GooglePlayGames.Android)
+    fills GooglePlayGamesServices.Current on Android; elsewhere it stays null.
+  -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BrutalForge.GooglePlayGames.Android" />
+    <ProjectReference Include="../../../Engine/BrutalForge.Runtime/BrutalForge.Runtime.csproj" Private="false" />
+  </ItemGroup>
+</Project>

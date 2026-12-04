@@ -83,6 +83,9 @@ public static class SteamServices
         var path = Path.Combine(projectRoot, "ProjectSettings", "steamworks.json");
         if (factory == null || !File.Exists(path))
             return new Session();
+        // One build can ship on several stores. When the Epic Games Launcher started it, Steam must not connect or relaunch it.
+        if (LaunchedByOtherStore(Environment.GetCommandLineArgs()))
+            return new Session();
         try
         {
             var settings = PluginJson.Read<SteamSettings>(path);
@@ -97,6 +100,11 @@ public static class SteamServices
         catch (Exception error) { LastError = error.GetBaseException().Message; Report(); }
         return new Session();
     }
+
+    /// <summary>True when another storefront's launcher started this process (the Epic Games Launcher passes <c>-EpicPortal</c>).</summary>
+    public static bool LaunchedByOtherStore(IEnumerable<string> arguments)
+        => arguments.Any(argument => argument.Equals("-EpicPortal", StringComparison.OrdinalIgnoreCase)
+            || argument.Equals("-AUTH_TYPE=exchangecode", StringComparison.OrdinalIgnoreCase));
 
     private const int RetryMilliseconds = 5000;
     private static SteamSettings? pending;
@@ -155,6 +163,7 @@ public static class SteamServices
 // Platform services adapter - registers with the runtime plugin system.
 internal sealed class SteamPlatformAdapter : IPlatformServices
 {
+    public string Name => "Steam";
     public IDisposable? StartSession(string projectRoot)
     {
         var session = SteamServices.StartSession(projectRoot);
