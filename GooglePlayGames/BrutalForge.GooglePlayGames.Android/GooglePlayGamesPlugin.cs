@@ -152,11 +152,61 @@ internal sealed class PlayGamesClient(GooglePlayGamesSettings settings) : IGoogl
                 if (buffer!.Get(i)?.JavaCast<ILeaderboardScore>() is { } row)
                 {
                     var holder = row.ScoreHolder?.PlayerId ?? "";
-                    rows.Add(new(holder, row.ScoreHolderDisplayName ?? "Player", row.Rank, row.RawScore, holder.Length > 0 && holder == PlayerId));
+                    rows.Add(new(holder, row.ScoreHolderDisplayName ?? "Player", row.Rank, row.RawScore, holder.Length > 0 && holder == PlayerId,
+                        row.ScoreHolderIconImageUri?.ToString() ?? ""));
                 }
             return rows;
         }
         finally { scores.Release(); }
+    }
+
+    public Task<GooglePlayImage?> LoadImage(string uri, int size = 64)
+    {
+        if (uri.Length == 0) return Task.FromResult<GooglePlayImage?>(null);
+        var activity = Activity;
+        var done = new TaskCompletionSource<GooglePlayImage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Play Games pictures are content:// URIs that only Google's ImageManager can open; it calls back on the UI thread.
+        activity.RunOnUiThread(() =>
+        {
+            try
+            {
+                global::Android.Gms.Common.Images.ImageManager.Create(activity)!
+                    .LoadImage(new ImageLoaded(done, size), global::Android.Net.Uri.Parse(uri));
+            }
+            catch (Exception error) { done.TrySetException(error); }
+        });
+        return done.Task;
+    }
+
+    private sealed class ImageLoaded(TaskCompletionSource<GooglePlayImage?> done, int size)
+        : Java.Lang.Object, global::Android.Gms.Common.Images.ImageManager.IOnImageLoadedListener
+    {
+        public void OnImageLoaded(global::Android.Net.Uri uri, global::Android.Graphics.Drawables.Drawable? drawable, bool isRequestedDrawable)
+        {
+            try
+            {
+                if (drawable == null || !isRequestedDrawable) { done.TrySetResult(null); return; }
+                using var bitmap = global::Android.Graphics.Bitmap.CreateBitmap(size, size, global::Android.Graphics.Bitmap.Config.Argb8888!)!;
+                using (var canvas = new global::Android.Graphics.Canvas(bitmap))
+                {
+                    drawable.SetBounds(0, 0, size, size);
+                    drawable.Draw(canvas);
+                }
+                var pixels = new int[size * size];
+                bitmap.GetPixels(pixels, 0, size, 0, 0, size, size);
+                var rgba = new byte[pixels.Length * 4];
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    var argb = pixels[i];
+                    rgba[i * 4] = (byte)(argb >> 16);
+                    rgba[i * 4 + 1] = (byte)(argb >> 8);
+                    rgba[i * 4 + 2] = (byte)argb;
+                    rgba[i * 4 + 3] = (byte)(argb >>> 24);
+                }
+                done.TrySetResult(new(size, size, rgba));
+            }
+            catch (Exception error) { done.TrySetException(error); }
+        }
     }
 
     private static string Id(Dictionary<string, GooglePlayGamesEntry> table, string name, string kind)

@@ -11,8 +11,12 @@ public enum GooglePlayScoreScope
     Friends
 }
 
-/// <summary>One leaderboard row.</summary>
-public sealed record GooglePlayScore(string PlayerId, string PlayerName, long Rank, long Score, bool IsSelf);
+/// <summary>One leaderboard row. <paramref name="IconUri"/> is the player's profile picture for
+/// <see cref="IGooglePlayGamesClient.LoadImage"/>, or empty.</summary>
+public sealed record GooglePlayScore(string PlayerId, string PlayerName, long Rank, long Score, bool IsSelf, string IconUri = "");
+
+/// <summary>An image in RGBA, 8 bits per channel, rows top to bottom.</summary>
+public sealed record GooglePlayImage(int Width, int Height, byte[] Rgba);
 
 /// <summary>A signed-in Google Play Games session. Names are the game's, mapped to Play Games IDs by
 /// <see cref="GooglePlayGamesSettings"/>; a name with no ID fails its task.</summary>
@@ -32,6 +36,9 @@ public interface IGooglePlayGamesClient
     Task<bool> SubmitScore(string leaderboard, long score);
     /// <summary>Loads up to <paramref name="count"/> (1-25) all-time scores.</summary>
     Task<IReadOnlyList<GooglePlayScore>> LoadScores(string leaderboard, GooglePlayScoreScope scope, int count = 25);
+    /// <summary>Loads an image Play Games gave (such as <see cref="GooglePlayScore.IconUri"/>), scaled to at most
+    /// <paramref name="size"/> pixels square. Null when it has none.</summary>
+    Task<GooglePlayImage?> LoadImage(string uri, int size = 64);
 }
 
 /// <summary>Entry point for games. <see cref="Current"/> is null unless an Android player signed in to Play Games.</summary>
