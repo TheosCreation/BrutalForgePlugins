@@ -10,5 +10,5 @@
   "entryAssembly": "BrutalForge.Terrain.dll",
   "entryType": "BrutalForge.Terrain.TerrainRuntimePlugin",
   "editorAssembly": "BrutalForge.Terrain.Editor.dll",
-  "platforms": ["win-x64", "linux-x64"]
+  "platforms": ["win-x64", "linux-x64", "android-arm64", "android-x64"]
 }

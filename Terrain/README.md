@@ -24,6 +24,13 @@ owns the Create Object menu entry and the sculpt/paint scene tool. Neither engin
 **World Texture** maps the texture from world position instead of the terrain's own, so neighbouring terrains with the
 same Texture Scale line up whatever their sizes (New Starting Island's outer grass is seven such tiles).
 
+**Grass**: set **Grass Material** (a `Native/Foliage` material, so blades sway in the level's `Wind`) to scatter
+thin tapered blades over the terrain, **Grass Density** per square unit, around **Grass Height** tall and
+**Grass Width** wide. Blades grow where the base material shows and thin out over painted layers, so a painted dirt
+path stays bare. They are placed the same way on every load, take the terrain's normal and vertex colour (darker at
+the root), cast no shadows and are culled per render chunk (`TerrainGrass`, at most 400,000 blades per terrain).
+Live sculpt previews move only the ground; grass follows on the next scene reload.
+
 **Flat Shading** gives faceted triangles; off gives Gouraud-smoothed normals. Changing **Resolution** resamples the
 existing shape. Heights and colours are stored in the scene (`heights` / `colors`, base64), so levels and workshop
 items stay self-contained; the inspector hides those raw fields.

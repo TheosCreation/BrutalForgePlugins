@@ -50,6 +50,21 @@ public sealed class Terrain : ComponentDocument
     public string Paint = "";
     [JsonSerialization(Name = "collider")]
     public bool Collider = true;
+    /// <summary>
+    /// Material of grass blades scattered over the terrain (none: no grass). Use the Native/Foliage shader so they sway in
+    /// the level's Wind. Blades grow where the base material shows and thin out where layers (e.g. dirt) are painted.
+    /// </summary>
+    [JsonSerialization(Name = "grassMaterial")]
+    public Material? GrassMaterial = null;
+    /// <summary>Grass blades per square unit where the base material fully shows.</summary>
+    [JsonSerialization(Name = "grassDensity")]
+    public float GrassDensity = 12;
+    /// <summary>Average blade height, in world units; each blade varies around it.</summary>
+    [JsonSerialization(Name = "grassHeight")]
+    public float GrassHeight = .6f;
+    /// <summary>Blade width at the root, in world units.</summary>
+    [JsonSerialization(Name = "grassWidth")]
+    public float GrassWidth = .06f;
     /// <summary>Base64 little-endian float32 heights, row-major by z. Empty means flat.</summary>
     [JsonSerialization(Name = "heights")]
     public string Heights = "";

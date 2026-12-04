@@ -76,6 +76,14 @@ public sealed class TerrainGeometryProvider : ISceneGeometryProvider
                 return key;
             }
             scene.Surfaces.AddRange(mesh.ToSurfaces(Key, (string?)entity.Property("id")));
+            if (terrain.GrassMaterial?.Id is { Length: > 0 } grassId)
+            {
+                var grassKey = grassId.ToLowerInvariant();
+                if (catalog != null && !scene.Materials.ContainsKey(grassKey))
+                    scene.Materials[grassKey] = GameMaterial.Load(catalog, grassId);
+                if (TerrainGrass.Build(field, terrain, world, grassKey, (string?)entity.Property("id")) is { } grass)
+                    scene.Surfaces.Add(grass);
+            }
             if (terrain.Collider)
                 scene.Collision.AddRange(field.CollisionTriangles(world));
         }
