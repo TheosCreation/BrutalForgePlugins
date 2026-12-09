@@ -19,21 +19,22 @@ public sealed class SteamworksEditorPlugin : IEditorPlugin
         pickFile = context.PickFile;
         Reload();
         context.RegisterPlayerSettings?.Invoke(new(Draw, Save, Reload));
-        foreach (var (label, targets) in new[] {
-            ("Build Windows and push to Steam...", new[] { "win-x64" }),
-            ("Build Linux and push to Steam...", new[] { "linux-x64" }),
-            ("Build Windows + Linux and push to Steam...", new[] { "win-x64", "linux-x64" }) })
+        // File > Build Player lists Steam as an upload destination; it takes the Windows and Linux builds that are ticked.
+        context.RegisterPublishDestination?.Invoke(new("steam", "Steam", ["win-x64", "linux-x64"], targets =>
         {
-            context.RegisterBuildMenu?.Invoke(label, () => {
-                // Publishing uses the saved shared App ID, never a separate copy or unsaved form fields.
-                var snapshot = SteamEditorSettings.Load(root);
-                SteamPublisher.Validate(snapshot, targets);
-                context.BuildAndPublish?.Invoke(targets, async (directories, token) => {
-                    var output = await SteamPublisher.UploadWithSignInAsync(snapshot, directories, token, context.WriteConsole);
-                    return context.WriteConsole == null ? output : "Steam upload succeeded. See Console for SteamCMD output.";
-                });
-            }, context.BuildAndPublish != null);
-        }
+            // Publishing uses the saved shared App ID, never a separate copy or unsaved form fields.
+            var snapshot = SteamEditorSettings.Load(root);
+            SteamPublisher.Validate(snapshot, targets.ToArray());
+            return async (directories, token) =>
+            {
+                var output = await SteamPublisher.UploadWithSignInAsync(snapshot, directories, token, context.WriteConsole);
+                return context.WriteConsole == null ? output : "Steam upload succeeded. See Console for SteamCMD output.";
+            };
+        })
+        {
+            Description = "Uploads the ticked Windows and Linux builds with SteamCMD to the depots in Player Settings > Steamworks.",
+            Unavailable = () => publishingEnabled ? null : "set up publishing in Player Settings > Steamworks"
+        });
     }
     private void Reload()
     {

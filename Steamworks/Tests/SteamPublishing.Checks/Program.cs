@@ -117,16 +117,18 @@ try
     try { await SteamPublisher.UploadAsync(settings with { Publishing = settings.Publishing with { Account = "wait" } }, content, cancellation.Token); throw new Exception("Cancellation ignored"); }
     catch (OperationCanceledException) { Console.WriteLine("PASS: Cancellation"); }
     var menus = new List<(string Label, bool Enabled)>();
+    var destinations = new List<EditorPublishDestination>();
     var plugin = new SteamworksEditorPlugin();
     EditorPlayerSettingsSection? section = null;
     plugin.Initialize(new EditorPluginContext {
         ProjectRoot = root, Scene = () => null!, Selection = () => null, Change = action => action(),
         RegisterMenu = (_, _) => { }, Select = _ => { }, RegisterMeshAsset = (_, _) => "",
         RegisterPlayerSettings = value => section = value,
-        RegisterBuildMenu = (label, _, enabled) => menus.Add((label, enabled)), BuildWindowsAndPublish = _ => { }, BuildAndPublish = (_, _) => { }
+        RegisterBuildMenu = (label, _, enabled) => menus.Add((label, enabled)), BuildWindowsAndPublish = _ => { }, BuildAndPublish = (_, _) => { },
+        RegisterPublishDestination = destinations.Add
     });
-    Check(menus.Any(item => item.Label.StartsWith("Build Windows and") && item.Enabled), "Windows menu registration");
-    Check(menus.Any(item => item.Label.Contains("Windows + Linux") && item.Enabled), "Combined Windows and Linux menu enabled");
+    Check(destinations is [{ Id: "steam" } steam] && steam.Targets.SequenceEqual(["win-x64", "linux-x64"]), "Steam is a Build Player destination for Windows and Linux");
+    Check(menus.Count == 0, "Steam adds no separate build menu items");
     Check(section != null && !menus.Any(item => item.Label.Contains("Settings")), "Settings section registered in Player Settings only");
     section!.Save();
     var saved = SteamEditorSettings.Load(root);
@@ -151,7 +153,7 @@ try
     await Reject(() => { SteamPublisher.Validate(settings, "linux-x64"); return Task.CompletedTask; }, "Linux depot is required only for Linux publishing");
     await Reject(() => { SteamPublisher.Validate(linuxSettings with { Publishing = linuxSettings.Publishing with { LinuxDepotId = 456 } }, "win-x64", "linux-x64"); return Task.CompletedTask; }, "Combined builds reject identical depot IDs");
     Check((await SteamPublisher.UploadAsync(linuxSettings, both, default)).Contains("Successfully finished"), "Combined upload uses one app-build invocation");
-    Check(menus.Any(item => item.Label.StartsWith("Build Linux and") && item.Enabled), "Linux publishing menu enabled");
+    Check(destinations[0].Targets.Contains("linux-x64"), "Linux publishing available");
     var sharedJson = File.ReadAllText(SteamEditorSettings.PathFor(root));
     Check(sharedJson.Split("\"appId\"").Length == 2, "App ID stored once");
     var legacyRoot = Path.Combine(root, "LegacyGame");

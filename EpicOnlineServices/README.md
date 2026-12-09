@@ -3,7 +3,7 @@
 `brutalforge.epiconlineservices`: Epic Games Store support for BrutalForge games.
 
 - **Runtime:** Epic account sign-in, the Epic overlay, achievements, stats, leaderboards and cloud saves (Player Data Storage), through hand-written bindings to the EOS C SDK (written against SDK 1.16.3; newer runtimes accept them).
-- **Editor:** a Player Settings section, a **Download BuildPatchTool** button, and **Build Player > Build Windows and upload to Epic Games Store...**.
+- **Editor:** a Player Settings section, a **Download BuildPatchTool** button, and **Epic Games Store** as an upload destination in **File > Build Player**.
 
 One build can ship on Steam and Epic. When the Epic Games Launcher starts the game (`-EpicPortal`, `-AUTH_TYPE=exchangecode`), Epic signs in and the Steamworks plugin stays off. Other launches skip Epic unless **Sign-in outside the launcher** is set.
 
@@ -56,7 +56,7 @@ if (EpicServices.Current is { } epic)            // null when this launch does n
 3. Enter the **BPT credentials** (Product Settings > BPT Credentials), then click **Save credentials for this Windows user**.
    - They are stored in `%APPDATA%/BrutalForge/Epic/bpt-credentials.json`, never in the project.
    - On build machines, the `BPT_CLIENT_ID` and `BPT_CLIENT_SECRET` environment variables override the file.
-4. Run **Build Player > Build Windows and upload to Epic Games Store...**.
+4. Open **File > Build Player**, tick Windows and **Epic Games Store**, then click **Build and Upload**. Other stores ticked in the same window upload from the same build.
    - The editor builds Windows, then runs `BuildPatchTool -mode=UploadBinary` with a unique build version. `.pdb` files are excluded.
    - The secret reaches the tool through an environment variable, never on the command line.
    - If you set **Label after upload**, the tool also runs `-mode=LabelBinary`. Otherwise, label the build in the Developer Portal to release it.

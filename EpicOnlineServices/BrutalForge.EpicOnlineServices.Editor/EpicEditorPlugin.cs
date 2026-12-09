@@ -28,21 +28,26 @@ public sealed class EpicEditorPlugin : IEditorPlugin
         writeConsole = context.WriteConsole;
         Reload();
         context.RegisterPlayerSettings?.Invoke(new(Draw, Save, Reload));
-        context.RegisterBuildMenu?.Invoke("Build Windows and upload to Epic Games Store...", () =>
+        // File > Build Player lists the Epic Games Store as an upload destination for the Windows build.
+        context.RegisterPublishDestination?.Invoke(new("epic", "Epic Games Store", ["win-x64"], _ =>
         {
             // Upload with the saved settings, never unsaved form fields.
             var settings = EpicEditorSettings.Load(root);
             var credentials = EpicPublishingCredentials.Load();
             var executable = BuildPatchTool.Find(settings.Publishing?.BuildPatchToolPath);
             BuildPatchTool.Validate(settings, credentials, executable);
-            context.BuildAndPublish?.Invoke(["win-x64"], async (directories, token) =>
+            return async (directories, token) =>
             {
                 var version = await BuildPatchTool.UploadAsync(settings, credentials, executable!, directories["win-x64"],
                     Path.Combine(root, ".build", "EpicCloudDir", settings.Publishing!.ArtifactId), token, context.WriteConsole);
                 var label = settings.Publishing.Label.Length > 0 ? $" and labelled {settings.Publishing.Label}" : ". Label it in the Developer Portal to release it";
                 return $"Uploaded Epic build {version}{label}.";
-            });
-        }, context.BuildAndPublish != null);
+            };
+        })
+        {
+            Description = "Uploads the Windows build with BuildPatchTool to the artifact in Player Settings > Epic Online Services.",
+            Unavailable = () => publishingEnabled ? null : "set up publishing in Player Settings > Epic Online Services"
+        });
     }
 
     private ImInputString Field(string label, int capacity = 2048)

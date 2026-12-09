@@ -148,7 +148,7 @@ This bypasses the cached-token attempt that can fail with Access Denied without 
 Type `quit` after login
 succeeds, then retry publishing. The editor never receives your password or Steam Guard code.
 Preserve SteamCMD's cached login.
-Passwords are never stored in project settings. Choose **Build Player > Build Windows and push to Steam**.
+Passwords are never stored in project settings. Open **File > Build Player**, tick Windows and/or Linux and **Steam**, then click **Build and Upload**. The window remembers this setup; **File > Build Again** repeats it.
 A successful Windows build is required before upload. A blank branch uploads only; a named beta
 branch sets the build live there. Release the default branch through Steamworks.
 Linux and combined Windows/Linux publishing remain visible but disabled.
