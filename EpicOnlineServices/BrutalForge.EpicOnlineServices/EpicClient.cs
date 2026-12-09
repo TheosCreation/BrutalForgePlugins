@@ -220,16 +220,16 @@ internal sealed partial class EpicClient : IEpicClient
 
     private async Task ConnectLogin()
     {
-        var (user, continuance) = await ConnectLogin(CopyIdToken());
+        var user = await ConnectLogin(CopyIdToken());
         if (user == 0)
-            user = await CreateUser(continuance);
-        productUser = user;
+            throw new InvalidOperationException("Epic Connect completed without a product user ID.");
         ProductUserId = Eos.ProductUserIdText(user);
+        productUser = user;
     }
 
-    private unsafe Task<(nint User, nint Continuance)> ConnectLogin(string idToken)
+    private unsafe Task<nint> ConnectLogin(string idToken)
     {
-        var call = Begin(new Call<(nint, nint)>(this, "product sign-in"));
+        var call = Begin(new Call<nint>(this, "product sign-in"));
         using var text = new NativeStrings();
         var credentials = new Eos.ConnectCredentials { ApiVersion = 1, Token = text.Get(idToken), Type = Eos.ExternalCredentialType.EpicIdToken };
         var options = new Eos.ConnectLoginOptions { ApiVersion = 2, Credentials = &credentials };
@@ -243,22 +243,23 @@ internal sealed partial class EpicClient : IEpicClient
         try
         {
             if (info->ResultCode == Eos.Result.OperationWillRetry) return;
-            var call = End<(nint, nint)>(info->ClientData);
-            if (call == null) return;
             // InvalidUser: this Epic account has no product user yet; the continuance token creates one.
-            if (info->ResultCode == Eos.Result.Success) call.Completion.TrySetResult((info->LocalUserId, 0));
-            else if (info->ResultCode == Eos.Result.InvalidUser && info->ContinuanceToken != 0) call.Completion.TrySetResult((0, info->ContinuanceToken));
+            if (info->ResultCode == Eos.Result.InvalidUser && info->ContinuanceToken != 0)
+            {
+                var creation = Peek<Call<nint>>(info->ClientData);
+                if (creation == null) return;
+                // Submit the token on the EOS ticking thread before the login callback returns.
+                var options = new Eos.ConnectCreateUserOptions { ApiVersion = 1, ContinuanceToken = info->ContinuanceToken };
+                try { Eos.EOS_Connect_CreateUser(creation.Owner.connect, &options, creation.ClientData, &OnCreateUser); }
+                catch (Exception error) { End<nint>(info->ClientData)?.Fail(error); }
+                return;
+            }
+            var call = End<nint>(info->ClientData);
+            if (call == null) return;
+            if (info->ResultCode == Eos.Result.Success) call.Completion.TrySetResult(info->LocalUserId);
             else call.Fail(info->ResultCode);
         }
         catch (Exception error) { Unexpected(error); }
-    }
-
-    private unsafe Task<nint> CreateUser(nint continuance)
-    {
-        var call = Begin(new Call<nint>(this, "product user creation"));
-        var options = new Eos.ConnectCreateUserOptions { ApiVersion = 1, ContinuanceToken = continuance };
-        Eos.EOS_Connect_CreateUser(connect, &options, call.ClientData, &OnCreateUser);
-        return call.Completion.Task;
     }
 
     [UnmanagedCallersOnly]
@@ -266,10 +267,11 @@ internal sealed partial class EpicClient : IEpicClient
     {
         try
         {
+            if (info->ResultCode == Eos.Result.OperationWillRetry) return;
             var call = End<nint>(info->ClientData);
             if (call == null) return;
             if (info->ResultCode == Eos.Result.Success) call.Completion.TrySetResult(info->LocalUserId);
-            else call.Fail(info->ResultCode);
+            else call.Fail(new EpicException("product user creation", Eos.Describe(info->ResultCode)));
         }
         catch (Exception error) { Unexpected(error); }
     }
