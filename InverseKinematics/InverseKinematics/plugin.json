@@ -1,0 +1,14 @@
+{
+  "id": "inversekinematics",
+  "version": "1.0.0",
+  "name": "InverseKinematics",
+  "description": "Analytic two-bone IK and editor chain preview.",
+  "author": "",
+  "license": "MIT",
+  "apiVersion": 1,
+  "category": "General",
+  "entryAssembly": "InverseKinematics.dll",
+  "entryType": "InverseKinematics.InverseKinematicsRuntimePlugin",
+  "editorAssembly": "InverseKinematics.Editor.dll",
+  "platforms": ["win-x64", "linux-x64"]
+}

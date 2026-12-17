@@ -20,9 +20,36 @@ public static class CsgSceneSolid
     }
     private sealed class Cache
     {
-        public string Signature = "";
+        public string? Signature;
+        public BrushSnapshot[]? Brushes;
         public Part[] Parts = [];
         public CsgSolid? Solid;
+    }
+    // Moving unrelated actors must not serialize the entire level every frame. Watch brush
+    // documents for edits and still compare placement, ancestor activity and hierarchy order.
+    private sealed class Revision
+    {
+        public long Value;
+        public Revision(AssetNode component) => component.Changed += (_, _) => Value++;
+    }
+    private static readonly ConditionalWeakTable<AssetNode, Revision> revisions = new();
+    private sealed class BrushSnapshot(AssetNode component)
+    {
+        private readonly AssetNode brush = component;
+        private readonly long revision = RevisionOf(component);
+        private readonly float4x4 world = BrushWorld(component.Parent!);
+        private readonly (string? Id, string? Active)[] hierarchy = component.Ancestors("entity").Select(State).ToArray();
+        private static (string?, string?) State(AssetNode node) => ((string?)node.Property("id"), (string?)node.Property("active"));
+        private static long RevisionOf(AssetNode node) => revisions.GetValue(node, static c => new Revision(c)).Value;
+        public bool Matches(AssetNode node)
+        {
+            if (node != brush || revision != RevisionOf(node) || world != BrushWorld(node.Parent!)) return false;
+            var index = 0;
+            for (var parent = node.Parent; parent != null; parent = parent.Parent)
+                if (parent.Name == "entity" && (index == hierarchy.Length || hierarchy[index++] != State(parent)))
+                    return false;
+            return index == hierarchy.Length;
+        }
     }
     private static readonly ConditionalWeakTable<AssetNode, Cache> caches = new();
     internal static void TransferCache(AssetNode source, AssetNode target)
@@ -33,7 +60,7 @@ public static class CsgSceneSolid
     public static void ClearCache(AssetNode root)
     {
         if (caches.TryGetValue(root, out var cache))
-            cache.Signature = "";
+            cache.Signature = null;
     }
     public static bool HasCsgBrush(AssetNode entity)
     {
@@ -65,15 +92,28 @@ public static class CsgSceneSolid
     public static Part[] GetParts(SceneDocument scene)
     {
         var cache = caches.GetOrCreateValue(scene.Root);
-        var csgEntities = scene.Entities.Where(e => e.Children("component").Any(c => (string?)c.Property("type") == "Engine.CsgBrush")).ToArray();
-        var signature = string.Join("|", csgEntities.SelectMany(e => e.Children("component")
-            .Where(c => (string?)c.Property("type") == "Engine.CsgBrush")
-            .Select(c => c.ToJson() + BrushWorld(e).ToString() + string.Join(",", e.AncestorsAndSelf("entity").Select(a => (string?)a.Property("id") + ":" + (string?)a.Property("active"))))));
-        if (signature == cache.Signature) return cache.Parts;
-        cache.Parts = Evaluate(scene.Root, scene.Materials?.Catalog);
-        cache.Solid = cache.Parts.Length == 0 ? null : new CsgSolid(cache.Parts.SelectMany(p => p.Solid.Polygons).ToList());
-        cache.Signature = signature;
+        var brushes = scene.Entities.SelectMany(e => e.Children("component"))
+            .Where(c => (string?)c.Property("type") == "Engine.CsgBrush");
+        if (cache.Signature != null && cache.Brushes is { } previous && Unchanged(brushes, previous))
+            return cache.Parts;
+        var current = brushes.ToArray();
+        var signature = string.Join("|", current.Select(c => c.ToJson() + BrushWorld(c.Parent!).ToString()
+            + string.Join(",", c.Ancestors("entity").Select(a => (string?)a.Property("id") + ":" + (string?)a.Property("active")))));
+        if (signature != cache.Signature)
+        {
+            cache.Parts = Evaluate(scene.Root, scene.Materials?.Catalog);
+            cache.Solid = cache.Parts.Length == 0 ? null : new CsgSolid(cache.Parts.SelectMany(p => p.Solid.Polygons).ToList());
+            cache.Signature = signature;
+        }
+        cache.Brushes = current.Select(c => new BrushSnapshot(c)).ToArray();
         return cache.Parts;
+    }
+    private static bool Unchanged(IEnumerable<AssetNode> brushes, BrushSnapshot[] previous)
+    {
+        var index = 0;
+        foreach (var brush in brushes)
+            if (index == previous.Length || !previous[index++].Matches(brush)) return false;
+        return index == previous.Length;
     }
     /// <summary>
     /// A material the game no longer has (or never shipped, e.g. picked from the full source catalog for a Workshop level)

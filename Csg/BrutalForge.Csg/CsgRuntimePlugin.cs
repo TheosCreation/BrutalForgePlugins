@@ -32,7 +32,10 @@ public sealed class CsgGeometryProvider : ISceneGeometryProvider
     private static readonly ConditionalWeakTable<CsgSolid,Boundary> boundaries = new();
     /// <summary>Engine-native previews draw these parts, so hidden faces are left out (scene emission still collides with them).</summary>
     public SceneGeometryPart[] GetParts(SceneDocument scene) => CsgSceneSolid.GetParts(scene).Where(p => p.Visible)
-        .Select(p => new SceneGeometryPart(p.MaterialId,p.Collider,boundaries.GetValue(p.Solid,s => new Boundary(s)))).ToArray();
+        .Select(p => new SceneGeometryPart(p.MaterialId,p.Collider,boundaries.GetValue(p.Solid,s => new Boundary(s)))
+        {
+            Projection = new SceneTextureProjection(p.TextureFrame, p.TextureScale)
+        }).ToArray();
     public void Append(SceneGeometry scene, AssetNode document, GameAssetCatalog? catalog) => CsgSceneEmission.Append(scene,document,catalog);
     public void TransferCache(AssetNode source,AssetNode target) => CsgSceneSolid.TransferCache(source,target);
     public void ClearCache(AssetNode root) => CsgSceneSolid.ClearCache(root);
