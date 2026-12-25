@@ -1,7 +1,7 @@
 namespace BrutalForge.Steamworks;
 
 public enum SteamWorkshopList { Community, Subscribed, Published }
-public enum SteamWorkshopSort { Updated, Votes, Name, Author }
+public enum SteamWorkshopSort { Updated, Votes, Name, Author, Plays }
 public enum SteamWorkshopContentKind { Level, AssetPack }
 public sealed record SteamWorkshopQuery(SteamWorkshopList List, uint Page = 1, string Search = "", SteamWorkshopSort Sort = SteamWorkshopSort.Updated);
 public sealed record SteamWorkshopItem(ulong Id, ulong Owner, string Title, string Description, string PreviewUrl)
@@ -10,6 +10,13 @@ public sealed record SteamWorkshopItem(ulong Id, ulong Owner, string Title, stri
     public DateTimeOffset Updated { get; init; }
     public ulong SizeBytes { get; init; }
     public uint VotesUp { get; init; }
+    /// <summary>Play sessions Steam has recorded for the item (each <see cref="ISteamWorkshop.StartPlaytimeTracking"/> call).</summary>
+    public ulong Plays { get; init; }
+    /// <summary>
+    /// The item's leaderboard generation (its "board" key-value tag): only <see cref="ISteamWorkshop.ResetLeaderboard"/>
+    /// changes it (content updates keep it), so games can name a fresh leaderboard. Empty for items never reset.
+    /// </summary>
+    public string Board { get; init; } = "";
     public SteamWorkshopContentKind Kind { get; init; }
 }
 public sealed record SteamWorkshopPage(IReadOnlyList<SteamWorkshopItem> Items, uint Total, uint Page);
@@ -33,4 +40,10 @@ public interface ISteamWorkshop
     Task<SteamWorkshopSubmit> Create();
     Task<SteamWorkshopSubmit> Publish(SteamWorkshopUpload upload);
     void OpenItem(ulong id);
+    /// <summary>Starts a Steam play session for the item: Steam counts it in <see cref="SteamWorkshopItem.Plays"/>.</summary>
+    void StartPlaytimeTracking(ulong id) { }
+    /// <summary>Ends every play session started with <see cref="StartPlaytimeTracking"/> (Steam also ends them when the game exits).</summary>
+    void StopPlaytimeTracking() { }
+    /// <summary>Gives an item the creator owns a new <see cref="SteamWorkshopItem.Board"/> without changing its content.</summary>
+    Task ResetLeaderboard(ulong id) => Task.FromException(new NotSupportedException("Leaderboard reset is unavailable."));
 }

@@ -23,4 +23,10 @@ public interface ISteamLeaderboards
     SteamAvatar? GetAvatar(ulong userId) => null;
     Task<IReadOnlyList<SteamLeaderboardEntry>> Download(string name, SteamLeaderboardScope scope, int count = 50);
     Task<bool> SubmitTime(string name, int milliseconds, int difficultyId);
+    /// <summary>
+    /// Lets the first upload to <paramref name="name"/> create the board (ascending, shown as a time) when it does not exist,
+    /// and makes downloads of a board not created yet return no rows. Backends whose boards are configured ahead of time
+    /// ignore it.
+    /// </summary>
+    void AllowCreate(string name) { }
 }

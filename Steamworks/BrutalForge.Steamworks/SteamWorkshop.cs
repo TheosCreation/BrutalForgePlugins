@@ -11,6 +11,7 @@ internal sealed class SteamWorkshop(uint appId) : ISteamWorkshop, IDisposable
     /// (the original Unity game) that this version cannot load, so queries leave them out.
     /// </summary>
     internal static readonly string[] ContentTags = [LevelTag, AssetPackTag];
+    private const string BoardKey = "board";
     /// <summary>Whether a Workshop item's comma-separated tags mark it as current (not legacy) content.</summary>
     internal static bool IsCurrentContent(string? tags) => !string.IsNullOrEmpty(tags)
         && tags.Split(',', StringSplitOptions.TrimEntries).Any(tag => ContentTags.Contains(tag, StringComparer.Ordinal));
@@ -67,7 +68,12 @@ internal sealed class SteamWorkshop(uint appId) : ISteamWorkshop, IDisposable
         if (page == 0) throw new ArgumentOutOfRangeException(nameof(page));
         var app = new AppId_t(appId);
         var query = list == SteamWorkshopList.Community
-            ? SteamUGC.CreateQueryAllUGCRequest(sort == SteamWorkshopSort.Votes ? EUGCQuery.k_EUGCQuery_RankedByVote : EUGCQuery.k_EUGCQuery_RankedByLastUpdatedDate, EUGCMatchingUGCType.k_EUGCMatchingUGCType_Items, app, app, page)
+            ? SteamUGC.CreateQueryAllUGCRequest(sort switch
+                {
+                    SteamWorkshopSort.Votes => EUGCQuery.k_EUGCQuery_RankedByVote,
+                    SteamWorkshopSort.Plays => EUGCQuery.k_EUGCQuery_RankedByLifetimePlaytimeSessions,
+                    _ => EUGCQuery.k_EUGCQuery_RankedByLastUpdatedDate
+                }, EUGCMatchingUGCType.k_EUGCMatchingUGCType_Items, app, app, page)
             : SteamUGC.CreateQueryUserUGCRequest(SteamUser.GetSteamID().GetAccountID(),
                 list == SteamWorkshopList.Published ? EUserUGCList.k_EUserUGCList_Published : EUserUGCList.k_EUserUGCList_Subscribed,
                 EUGCMatchingUGCType.k_EUGCMatchingUGCType_Items, EUserUGCListSortOrder.k_EUserUGCListSortOrder_LastUpdatedDesc, app, app, page);
@@ -76,6 +82,9 @@ internal sealed class SteamWorkshop(uint appId) : ISteamWorkshop, IDisposable
             SteamUGC.SetReturnLongDescription(query, true);
             // Fresh results: a just-published or updated item should show on the next refresh.
             SteamUGC.SetAllowCachedResponse(query, 0);
+            // Includes the lifetime play session count (k_EItemStatistic_NumPlaytimeSessions) in the results.
+            SteamUGC.SetReturnPlaytimeStats(query, 1);
+            SteamUGC.SetReturnKeyValueTags(query, true);
             if (list == SteamWorkshopList.Community && !string.IsNullOrWhiteSpace(search)) SteamUGC.SetSearchText(query, search);
             // Leave legacy (untagged) uploads out on Steam's side, so pages and totals count only playable content.
             if (!SteamUGC.AddRequiredTagGroup(query, ContentTags)) throw new IOException("Steam rejected the Workshop content filter.");
@@ -89,9 +98,13 @@ internal sealed class SteamWorkshop(uint appId) : ISteamWorkshop, IDisposable
                     SteamUGC.GetQueryUGCPreviewURL(query, i, out var preview, 4096);
                     var owner = new CSteamID(item.m_ulSteamIDOwner);
                     SteamFriends.RequestUserInformation(owner, true);
+                    SteamUGC.GetQueryUGCStatistic(query, i, EItemStatistic.k_EItemStatistic_NumPlaytimeSessions, out var plays);
+                    var board = "";
+                    for (uint tag = 0, tags = SteamUGC.GetQueryUGCNumKeyValueTags(query, i); tag < tags; tag++)
+                        if (SteamUGC.GetQueryUGCKeyValueTag(query, i, tag, out var key, 256, out var value, 256) && key == BoardKey) board = value;
                     items.Add(new(item.m_nPublishedFileId.m_PublishedFileId, item.m_ulSteamIDOwner, item.m_rgchTitle, item.m_rgchDescription, preview)
                         { Author = SteamFriends.GetFriendPersonaName(owner), Updated = DateTimeOffset.FromUnixTimeSeconds(item.m_rtimeUpdated),
-                            SizeBytes = (ulong)Math.Max(0, item.m_nFileSize), VotesUp = item.m_unVotesUp,
+                            SizeBytes = (ulong)Math.Max(0, item.m_nFileSize), VotesUp = item.m_unVotesUp, Plays = plays, Board = board,
                             Kind = item.m_rgchTags.Contains(AssetPackTag, StringComparison.Ordinal) ? SteamWorkshopContentKind.AssetPack : SteamWorkshopContentKind.Level });
                 }
             return new(items, response.m_unTotalMatchingResults, page);
@@ -136,9 +149,29 @@ internal sealed class SteamWorkshop(uint appId) : ISteamWorkshop, IDisposable
             || !SteamUGC.SetItemVisibility(handle, ERemoteStoragePublishedFileVisibility.k_ERemoteStoragePublishedFileVisibilityPublic)
             || !SteamUGC.SetItemTags(handle, [upload.Kind == SteamWorkshopContentKind.AssetPack ? AssetPackTag : LevelTag]))
             throw new IOException("Steam rejected the Workshop item settings.");
+        // An update keeps the item's leaderboard: creators start a new one with ResetLeaderboard when they choose to.
         var result = await Call<SubmitItemUpdateResult_t>(SteamUGC.SubmitItemUpdate(handle, upload.ChangeNote));
         Check(result.m_eResult);
         return new(upload.Id, result.m_bUserNeedsToAcceptWorkshopLegalAgreement);
+    }
+    /// <summary>Starts a new leaderboard generation: times set before no longer apply (only on the creator's reset).</summary>
+    private static bool NewBoard(UGCUpdateHandle_t handle) => SteamUGC.RemoveItemKeyValueTags(handle, BoardKey)
+        && SteamUGC.AddItemKeyValueTag(handle, BoardKey, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public async Task ResetLeaderboard(ulong id)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        var handle = SteamUGC.StartItemUpdate(new(appId), new(id));
+        if (!NewBoard(handle)) throw new IOException("Steam rejected the leaderboard reset.");
+        Check((await Call<SubmitItemUpdateResult_t>(SteamUGC.SubmitItemUpdate(handle, "Leaderboard reset."))).m_eResult);
+    }
+    public void StartPlaytimeTracking(ulong id)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        SteamUGC.StartPlaytimeTracking([new PublishedFileId_t(id)], 1);
+    }
+    public void StopPlaytimeTracking()
+    {
+        if (!disposed) SteamUGC.StopPlaytimeTrackingForAllItems();
     }
     public void OpenItem(ulong id) { ObjectDisposedException.ThrowIf(disposed, this); SteamFriends.ActivateGameOverlayToWebPage("https://steamcommunity.com/sharedfiles/filedetails/?id=" + id); }
     internal void Update()

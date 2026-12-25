@@ -7,8 +7,12 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
 {
     private readonly Dictionary<string, SteamLeaderboard_t> handles = new(StringComparer.Ordinal);
     private readonly List<IPending> pending = [];
-    private readonly Queue<Upload> uploads = [];
+    // Steam allows 10 score uploads per 10 minutes and one outstanding upload, so queued uploads to one board
+    // are merged and scores that cannot beat the player's known best are never sent (uploads keep the best).
+    private readonly List<Upload> uploads = [];
     private readonly Queue<long> uploadTimes = [];
+    private readonly Dictionary<string, int> bestScores = new(StringComparer.Ordinal);
+    private readonly HashSet<string> creatable = new(StringComparer.Ordinal);
     private readonly Dictionary<ulong, PersonaWait> personas = [];
     private readonly Callback<PersonaStateChange_t> personaChanged;
     private bool uploading, disposed;
@@ -16,21 +20,32 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
     private readonly Dictionary<ulong, SteamAvatar> avatars = [];
     private readonly Dictionary<ulong, long> avatarAttempts = [];
     private readonly Callback<AvatarImageLoaded_t> avatarLoaded;
-    private sealed record Upload(string Name, int Score, int Difficulty, TaskCompletionSource<bool> Completion);
+    private sealed class Upload(string name, int score, int difficulty)
+    {
+        public readonly string Name = name;
+        public int Score = score, Difficulty = difficulty;
+        public readonly TaskCompletionSource<bool> Completion = new();
+    }
     public SteamLeaderboards()
     {
         avatarLoaded = Callback<AvatarImageLoaded_t>.Create(value => { avatars.Remove(value.m_steamID.m_SteamID); avatarAttempts.Remove(value.m_steamID.m_SteamID); });
         personaChanged = Callback<PersonaStateChange_t>.Create(value => { if (personas.TryGetValue(value.m_ulSteamID, out var wait)) wait.Completion.TrySetResult(true); });
     }
 
-    private async Task<SteamLeaderboard_t> Find(string name)
+    public void AllowCreate(string name) => creatable.Add(name);
+    /// <summary>Finds a board; with <paramref name="create"/> a board allowed by <see cref="AllowCreate"/> is created when missing.</summary>
+    private async Task<SteamLeaderboard_t> Find(string name, bool create = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (string.IsNullOrWhiteSpace(name) || System.Text.Encoding.UTF8.GetByteCount(name) >= 128)
             throw new ArgumentException("Invalid Steam leaderboard name.", nameof(name));
         if (handles.TryGetValue(name, out var handle))
             return handle;
-        var result = await Call<LeaderboardFindResult_t>(SteamUserStats.FindLeaderboard(name));
+        var result = await Call<LeaderboardFindResult_t>(create && creatable.Contains(name)
+            ? SteamUserStats.FindOrCreateLeaderboard(name, ELeaderboardSortMethod.k_ELeaderboardSortMethodAscending, ELeaderboardDisplayType.k_ELeaderboardDisplayTypeTimeMilliSeconds)
+            : SteamUserStats.FindLeaderboard(name));
+        if (result.m_bLeaderboardFound == 0 && creatable.Contains(name))
+            throw new LeaderboardMissing(name);
         if (result.m_bLeaderboardFound == 0)
             throw new InvalidOperationException("Steam leaderboard not found: " + name);
         return handles[name] = result.m_hSteamLeaderboard;
@@ -43,7 +58,10 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
     {
         if (count is < 1 or > 100 || start < 1 || start > int.MaxValue - count)
             throw new ArgumentOutOfRangeException(nameof(count));
-        var board = await Find(name);
+        SteamLeaderboard_t board;
+        // A board that may be created on first upload has no rows until then.
+        try { board = await Find(name); }
+        catch (LeaderboardMissing) { return new([], 0, 1); }
         var mode = scope switch
         {
             SteamLeaderboardScope.Friends => ELeaderboardDataRequest.k_ELeaderboardDataRequestFriends,
@@ -69,6 +87,8 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
                 if (!SteamUserStats.GetDownloadedLeaderboardEntry(result.m_hSteamLeaderboardEntries, i, out var row, details, 1))
                     continue;
                 rows.Add(new(row.m_steamIDUser.m_SteamID, SteamFriends.GetFriendPersonaName(row.m_steamIDUser), row.m_nGlobalRank, row.m_nScore, row.m_cDetails > 0 ? details[0] : 0, row.m_steamIDUser == self));
+                if (row.m_steamIDUser == self)
+                    RememberBest(name, row.m_nScore);
             }
             if (scope == SteamLeaderboardScope.Friends)
             {
@@ -127,18 +147,37 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
         ObjectDisposedException.ThrowIf(disposed, this);
         if (milliseconds < 0)
             throw new ArgumentOutOfRangeException(nameof(milliseconds));
-        var completion = new TaskCompletionSource<bool>();
-        uploads.Enqueue(new(name, milliseconds, difficultyId, completion));
-        return completion.Task;
+        // Lower scores are better and uploads keep the best, so a slower time would not change the board.
+        if (bestScores.TryGetValue(name, out var best) && milliseconds >= best)
+            return Task.FromResult(true);
+        var queued = uploads.Find(upload => upload.Name == name);
+        if (queued == null)
+            uploads.Add(queued = new(name, milliseconds, difficultyId));
+        else if (milliseconds < queued.Score)
+            (queued.Score, queued.Difficulty) = (milliseconds, difficultyId);
+        return queued.Completion.Task;
+    }
+    private void RememberBest(string name, int score)
+    {
+        if (!bestScores.TryGetValue(name, out var best) || score < best)
+            bestScores[name] = score;
     }
     private async void UploadNext(Upload upload)
     {
         uploading = true;
         try
         {
-            var board = await Find(upload.Name);
+            var board = await Find(upload.Name, create: true);
+            if (bestScores.TryGetValue(upload.Name, out var best) && upload.Score >= best)
+            {
+                upload.Completion.TrySetResult(true);
+                return;
+            }
             uploadTimes.Enqueue(Stopwatch.GetTimestamp());
             var result = await Call<LeaderboardScoreUploaded_t>(SteamUserStats.UploadLeaderboardScore(board, ELeaderboardUploadScoreMethod.k_ELeaderboardUploadScoreMethodKeepBest, upload.Score, [upload.Difficulty], 1));
+            // When the score did not change, the stored best is at most this score.
+            if (result.m_bSuccess != 0)
+                RememberBest(upload.Name, upload.Score);
             upload.Completion.TrySetResult(result.m_bSuccess != 0);
         }
         catch (Exception error) { upload.Completion.TrySetException(error); }
@@ -165,8 +204,12 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
             personas.Remove(user);
         while (uploadTimes.TryPeek(out var sent) && Stopwatch.GetElapsedTime(sent).TotalMinutes >= 10)
             uploadTimes.Dequeue();
-        if (!disposed && !uploading && uploadTimes.Count < 10 && uploads.TryDequeue(out var upload))
+        if (!disposed && !uploading && uploadTimes.Count < 10 && uploads.Count > 0)
+        {
+            var upload = uploads[0];
+            uploads.RemoveAt(0);
             UploadNext(upload);
+        }
     }
     public void Dispose()
     {
@@ -181,8 +224,9 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
         foreach (var request in pending.ToArray())
             request.Dispose();
         pending.Clear();
-        while (uploads.TryDequeue(out var upload))
+        foreach (var upload in uploads)
             upload.Completion.TrySetCanceled();
+        uploads.Clear();
     }
     private interface IPending : IDisposable
     {
@@ -222,4 +266,5 @@ internal sealed class SteamLeaderboards : ISteamLeaderboards, ISteamLeaderboardP
             Completion.TrySetCanceled();
         }
     }
+    private sealed class LeaderboardMissing(string name) : InvalidOperationException("Steam leaderboard not created yet: " + name);
 }

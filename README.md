@@ -1,6 +1,6 @@
 # BrutalForge Plugins
 
-Optional plugins for the [BrutalForge](https://github.com/TheosCreation/BrutalForge) engine.
+Optional plugins for the [BrutalForge](https://deviousdevs.co.nz/brutalforge/) engine by [Devious Devs](https://deviousdevs.co.nz/) ([source](https://github.com/TheosCreation/BrutalForge), [documentation](https://deviousdevs.co.nz/brutalforge/docs/)).
 Clone this repository into the engine checkout's `Plugins` folder, which the engine ignores:
 
 ```powershell
