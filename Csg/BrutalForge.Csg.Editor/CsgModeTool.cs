@@ -57,6 +57,9 @@ public sealed class CsgModeTool(EditorSceneToolContext context, CsgMaterialBrows
     public bool Supports(AssetNode component) => CsgBrushGizmos.Supported(component);
     public bool CapturesMouse() => captureFrame == ImGui.GetFrameCount();
     public bool ShowsFaceGrid() => Enabled;
+    /// <summary>CSG mode stays on or off across editor sessions.</summary>
+    public string? ToolbarState() => Enabled ? "on" : "off";
+    public void RestoreToolbarState(string state) => Enabled = state == "on";
     public bool DrawGizmo(AssetNode owner, float4x4 reflect, float4x4 view, float4x4 projection, float2 origin, float2 size) => false;
     public void DrawOutline(AssetNode owner, float4x4 reflect, float4x4 view, float4x4 projection, float2 origin, float2 size) { }
 

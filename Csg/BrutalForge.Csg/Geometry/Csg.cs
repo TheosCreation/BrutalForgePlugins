@@ -236,6 +236,10 @@ internal static class CsgPlane
 }
 
 /// <summary>A BSP tree node holding coplanar polygons and front/back subtrees.</summary>
+/// <remarks>
+/// Trees from many brushes can be thousands of nodes deep (each split plane often separates only one polygon), so every
+/// walk uses an explicit stack: recursion overflowed the thread stack while loading levels. Walks keep the recursive order.
+/// </remarks>
 internal sealed class CsgNode
 {
     private float3 planeNormal;
@@ -253,75 +257,106 @@ internal sealed class CsgNode
 
     public void Invert()
     {
-        for (var i = 0; i < polygons.Count; i++)
-            polygons[i].Flip();
-        planeNormal = -planeNormal;
-        planeD = -planeD;
-        (front, back) = (back, front);
-        front?.Invert();
-        back?.Invert();
+        var pending = new Stack<CsgNode>();
+        pending.Push(this);
+        while (pending.TryPop(out var node))
+        {
+            for (var i = 0; i < node.polygons.Count; i++)
+                node.polygons[i].Flip();
+            node.planeNormal = -node.planeNormal;
+            node.planeD = -node.planeD;
+            (node.front, node.back) = (node.back, node.front);
+            if (node.front != null)
+                pending.Push(node.front);
+            if (node.back != null)
+                pending.Push(node.back);
+        }
     }
 
+    /// <summary>Removes the parts of <paramref name="list"/> inside this tree's solid. Output order: front side, then back side.</summary>
     public List<CsgPolygon> ClipPolygons(List<CsgPolygon> list)
     {
-        if (!hasPlane)
-            return new List<CsgPolygon>(list);
-        var frontList = new List<CsgPolygon>();
-        var backList = new List<CsgPolygon>();
-        foreach (var polygon in list)
-            CsgPlane.SplitPolygon(polygon, planeNormal, planeD, frontList, backList, frontList, backList);
-        if (front != null)
-            frontList = front.ClipPolygons(frontList);
-        if (back != null)
-            backList = back.ClipPolygons(backList);
-        else
-            backList = [];
-        frontList.AddRange(backList);
-        return frontList;
+        var result = new List<CsgPolygon>();
+        // A null node emits its list unchanged; the back side is pushed first so the front side is emitted before it.
+        var pending = new Stack<(CsgNode? Node, List<CsgPolygon> List)>();
+        pending.Push((this, list));
+        while (pending.TryPop(out var item))
+        {
+            var node = item.Node;
+            if (node == null || !node.hasPlane)
+            {
+                result.AddRange(item.List);
+                continue;
+            }
+            var frontList = new List<CsgPolygon>();
+            var backList = new List<CsgPolygon>();
+            foreach (var polygon in item.List)
+                CsgPlane.SplitPolygon(polygon, node.planeNormal, node.planeD, frontList, backList, frontList, backList);
+            // Polygons behind a leaf (no back child) are inside the solid and dropped.
+            if (node.back != null)
+                pending.Push((node.back, backList));
+            pending.Push((node.front, frontList));
+        }
+        return result;
     }
 
     public void ClipTo(CsgNode bsp)
     {
-        var clipped = bsp.ClipPolygons(polygons);
-        polygons.Clear();
-        polygons.AddRange(clipped);
-        front?.ClipTo(bsp);
-        back?.ClipTo(bsp);
+        var pending = new Stack<CsgNode>();
+        pending.Push(this);
+        while (pending.TryPop(out var node))
+        {
+            var clipped = bsp.ClipPolygons(node.polygons);
+            node.polygons.Clear();
+            node.polygons.AddRange(clipped);
+            if (node.front != null)
+                pending.Push(node.front);
+            if (node.back != null)
+                pending.Push(node.back);
+        }
     }
 
+    /// <summary>Every polygon in pre-order: a node's own, then its front subtree, then its back subtree.</summary>
     public List<CsgPolygon> AllPolygons()
     {
-        var result = new List<CsgPolygon>(polygons);
-        if (front != null)
-            result.AddRange(front.AllPolygons());
-        if (back != null)
-            result.AddRange(back.AllPolygons());
+        var result = new List<CsgPolygon>();
+        var pending = new Stack<CsgNode>();
+        pending.Push(this);
+        while (pending.TryPop(out var node))
+        {
+            result.AddRange(node.polygons);
+            if (node.back != null)
+                pending.Push(node.back);
+            if (node.front != null)
+                pending.Push(node.front);
+        }
         return result;
     }
 
     public void Build(List<CsgPolygon> list)
     {
-        if (list.Count == 0)
-            return;
-        if (!hasPlane)
+        // Subtrees are independent, so the order they are built in does not change the result.
+        var pending = new Stack<(CsgNode Node, List<CsgPolygon> List)>();
+        pending.Push((this, list));
+        while (pending.TryPop(out var item))
         {
-            hasPlane = true;
-            planeNormal = list[0].PlaneNormal;
-            planeD = list[0].PlaneD;
-        }
-        var frontList = new List<CsgPolygon>();
-        var backList = new List<CsgPolygon>();
-        foreach (var polygon in list)
-            CsgPlane.SplitPolygon(polygon, planeNormal, planeD, polygons, polygons, frontList, backList);
-        if (frontList.Count > 0)
-        {
-            front ??= new CsgNode();
-            front.Build(frontList);
-        }
-        if (backList.Count > 0)
-        {
-            back ??= new CsgNode();
-            back.Build(backList);
+            var (node, polygonsToAdd) = item;
+            if (polygonsToAdd.Count == 0)
+                continue;
+            if (!node.hasPlane)
+            {
+                node.hasPlane = true;
+                node.planeNormal = polygonsToAdd[0].PlaneNormal;
+                node.planeD = polygonsToAdd[0].PlaneD;
+            }
+            var frontList = new List<CsgPolygon>();
+            var backList = new List<CsgPolygon>();
+            foreach (var polygon in polygonsToAdd)
+                CsgPlane.SplitPolygon(polygon, node.planeNormal, node.planeD, node.polygons, node.polygons, frontList, backList);
+            if (frontList.Count > 0)
+                pending.Push((node.front ??= new CsgNode(), frontList));
+            if (backList.Count > 0)
+                pending.Push((node.back ??= new CsgNode(), backList));
         }
     }
 }
